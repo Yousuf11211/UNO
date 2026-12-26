@@ -1,0 +1,6 @@
+dist
+node_modules
+.wrangler
+public/cards
+src/cards.json
+package-lock.json
