@@ -119,6 +119,7 @@ export class Room extends DurableObject<Env> {
     const d = JSON.parse(row.data) as Data
     // Existing SQLite rooms can survive upgrades in the middle of a round.
     d.m.revision ??= 0
+    d.m.uno ??= ''
     d.m.turnNumber ??= 0
     d.m.turnBegan ??= Date.now()
     d.m.startedAt ??= 0
@@ -330,7 +331,7 @@ export class Room extends DurableObject<Env> {
         return
       }
       if (a.type === 'settings') a.rules = this.roomSettings(a.rules, m.rules)
-      if (['play', 'draw', 'bonus', 'prepare'].includes(a.type)) {
+      if (['play', 'draw', 'bonus', 'prepare', 'callUno', 'catchUno'].includes(a.type)) {
         check(a.round === m.round && a.revision === m.revision, 'The table has changed. Try again.')
       }
       if (a.type === 'leave' && (m.phase === 'lobby' || m.phase === 'over')) {

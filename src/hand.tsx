@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointer,
   type CSSProperties,
 } from 'react'
-import { Face, label } from './art'
+import { Face, label, cardBack } from './art'
 import { colors, faces, type Card, type View } from './game'
 
 export type Order = 'Dealt' | 'Color' | 'Number' | 'Action'
@@ -245,7 +245,7 @@ export function Hand({ g, sort, expanded, expand, drop, feedback, play, blocked,
             if (!card)
               return (
                 <div key={id} style={style} className="handCard">
-                  <img className="cardArt" src="/back.svg" alt="Face down" />
+                  <img className="cardArt" src={cardBack} alt="Face down" />
                 </div>
               )
             return (

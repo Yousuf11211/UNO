@@ -9,9 +9,10 @@ export const faceUrl = (card: Card) => map.get(card.color + card.face)!
 export function Face({ card }: { card: Card }) {
   return <img draggable={false} className="face" src={faceUrl(card)} alt={label(card)} />
 }
+export const cardBack = '/back.svg?v=uno-red'
 const decoded = new Set<string>()
 export function preload() {
-  new Image().src = '/back.svg'
+  new Image().src = cardBack
   for (const x of manifest.filter(
     (c) =>
       (c.face.startsWith('wild') && c.color === 'black') ||

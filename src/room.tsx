@@ -151,8 +151,9 @@ export function Guide() {
         30-second limit. Offline auto-draw applies only to ordinary turns.
       </p>
       <p>
-        <b>Call “Last card!”</b> Toggle the call before playing your second-to-last card. Forgetting
-        costs two cards by default.
+        <b>Call UNO</b> when your play leaves you with one card. If an opponent taps
+        <b> Forgot to say UNO</b> first, you draw the missed-call penalty (two by default). The chance
+        ends on the next play, draw or timeout.
       </p>
       <p>
         <b>Match Tokens.</b> Match both color and number to earn a token. Hold up to two. Spend one to

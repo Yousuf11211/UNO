@@ -147,7 +147,7 @@ function App() {
   function send(a: Action) {
     setErr('')
     if (socket.current?.readyState === 1) {
-      if (game && ['play', 'draw', 'bonus'].includes(a.type)) {
+      if (game && ['play', 'draw', 'bonus', 'callUno', 'catchUno'].includes(a.type)) {
         if (sending.current !== null) return
         sending.current = game.revision
       }

@@ -99,7 +99,10 @@ describe('exhaustion', () => {
       c = card('draw_2')
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
+    expect(m.seats[0].hand).toHaveLength(1)
+    step(m, { type: 'catchUno' }, 'b')
     expect(m.seats[0].hand).toHaveLength(2)
+    expect(m.debt).toBe(2)
     expect(m.seats[1].hand).toHaveLength(1)
     expect(m.discard).toEqual([c])
   })
@@ -218,7 +221,8 @@ describe('rules and privacy', () => {
     m.seats[0].tokens = 1
     const c = card()
     m.seats[0].hand[0] = c
-    step(m, { type: 'play', card: c.id, declare: true })
+    step(m, { type: 'play', card: c.id })
+    step(m, { type: 'callUno' }, 'a')
     expect(m.seats[0].tokens).toBe(2)
     expect(m.seats[0].hand.length).toBe(1)
   })
@@ -230,7 +234,7 @@ describe('rules and privacy', () => {
     m.seats[0].hand.push(x)
     m.seats[1].hand.push(y)
     step(m, { type: 'play', card: x.id })
-    step(m, { type: 'play', card: y.id, declare: true, color: 'blue' })
+    step(m, { type: 'play', card: y.id, color: 'blue' })
     expect(m.debt).toBe(6)
     for (let i = 6; i > 0; i--) {
       expect(view(m, 'a').debt).toBe(i)
@@ -254,7 +258,7 @@ describe('rules and privacy', () => {
       timeout(m, m.deadline + 10000)
       for (let i = 0; i < 1000 && m.phase === 'playing'; i++) {
         const id = view(m, m.turn).legal[0]
-        step(m, id ? { type: 'play', card: id, declare: true, color: 'red' } : draw)
+        step(m, id ? { type: 'play', card: id, color: 'red' } : draw)
       }
       expect(m.phase).toBe('over')
     }
@@ -472,6 +476,8 @@ describe('manual drawing and turns', () => {
     const c = card('7')
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
+    expect(m.seats[0].hand).toHaveLength(1)
+    step(m, { type: 'catchUno' }, 'b')
     expect(m.seats[0].hand).toHaveLength(4)
   })
 })
@@ -495,4 +501,70 @@ it('deals across seats in deck order and respects fixed starting slots', () => {
     [cards[0], cards[3], cards[6]],
     [cards[1], cards[4], cards[7]],
   ])
+})
+
+describe('UNO call and catch', () => {
+  function oneLeft(face = '7') {
+    const m = setup(makeDeck())
+    const last = card(face)
+    m.seats[0].hand[0] = last
+    step(m, { type: 'play', card: last.id })
+    return m
+  }
+  const call = { type: 'callUno' },
+    report = { type: 'catchUno' }
+  it('opens only after a play and lets the player declare off turn', () => {
+    const m = setup(makeDeck())
+    for (const action of [call, report]) expect(() => act(m, 'a', action)).toThrow()
+    const g = oneLeft()
+    expect(g.uno).toBe('a')
+    expect(() => act(g, 'b', call)).toThrow()
+    expect(() => act(g, 'a', report)).toThrow()
+    step(g, call, 'a')
+    expect(g.seats[0].hand).toHaveLength(1)
+    expect(g.turn).toBe('b')
+    expect(() => act(g, 'b', report)).toThrow()
+    expect(() => act(g, 'a', call)).toThrow()
+  })
+  it('accepts a single catch from any opponent, preserving the active draw chain', () => {
+    const m = oneLeft('draw_2')
+    m.seats.push(seat('c'))
+    const end = m.deadline
+    expect(m.seats[0].hand).toHaveLength(1)
+    step(m, report, 'c')
+    expect(m.seats[0].hand).toHaveLength(3)
+    expect(m.turn).toBe('b')
+    expect(m.deadline).toBe(end)
+    expect(m.debt).toBe(2)
+    expect(() => act(m, 'b', report)).toThrow()
+    expect(() => act(m, 'a', call)).toThrow()
+  })
+  it.each(['draw', 'bonus', 'timeout', 'play'])('closes on %s without a penalty', (type) => {
+    const m = oneLeft()
+    m.seats[1].tokens = 1
+    if (type === 'timeout') timeout(m, m.deadline)
+    else if (type === 'play') {
+      const c = card()
+      m.seats[1].hand.push(c, card())
+      step(m, { type, card: c.id })
+    } else step(m, { type })
+    expect(m.uno).toBe('')
+    expect(() => act(m, 'b', report)).toThrow()
+    expect(m.seats[0].hand).toHaveLength(1)
+  })
+  it('handles disabled penalties, invalid moves and two-seat reverse', () => {
+    const m = oneLeft('reverse')
+    m.rules.penalty = 0
+    expect(m.turn).toBe('a')
+    expect(() => act(m, 'b', report)).toThrow()
+    expect(() => act(m, 'a', { type: 'play', card: 'bogus' })).toThrow()
+    step(m, call)
+    expect(m.uno).toBe('')
+  })
+  it('clears a pending call when an authorized addition changes the hand size', () => {
+    const m = oneLeft()
+    step(m, { type: 'add', card: m.pile[0].id }, 'a')
+    expect(m.uno).toBe('')
+    expect(() => act(m, 'b', report)).toThrow()
+  })
 })

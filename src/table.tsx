@@ -13,7 +13,7 @@ import {
   X,
   Layers,
 } from 'lucide-react'
-import { Avatar, Face } from './art'
+import { Avatar, Face, cardBack } from './art'
 import { colors, wild, penaltySeconds, type Card, type View, type Action } from './game'
 import { Hand, type Order } from './hand'
 import { useTableView } from './presentation'
@@ -96,7 +96,7 @@ function Seat({ p, g, clock, local = false }: { p: Player; g: View; clock: numbe
             <motion.b key={p.count} initial={{ scale: 1.4 }} animate={{ scale: 1 }}>
               {p.count}
             </motion.b>{' '}
-            {p.online ? 'cards' : 'offline'}
+            {!p.online ? 'offline' : p.count === 1 ? 'card' : 'cards'}
             {p.owed > 0 && <em>+{p.owed}</em>}
           </span>
         </div>
@@ -111,7 +111,7 @@ function Seat({ p, g, clock, local = false }: { p: Player; g: View; clock: numbe
               key={i}
               draggable={false}
               alt=""
-              src="/back.svg"
+              src={cardBack}
               style={{
                 transform:
                   'rotate(' +
@@ -226,8 +226,7 @@ type TableProps = {
   blocked: boolean
 }
 export function Table({ game, send, clock, connected, reduce, blocked }: TableProps) {
-  const [declare, call] = useState(false),
-    [colorCard, choose] = useState<Card>()
+  const [colorCard, choose] = useState<Card>()
   const [sort, order] = useState<Order>('Dealt'),
     [expanded, expand] = useState(false)
   const [feedback, aim] = useState('')
@@ -243,14 +242,13 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
     turn = g.seats.find((p) => p.id === g.turn)
   useEffect(() => {
     choose(undefined)
-    call(false)
-  }, [g.revision, me.count])
+  }, [g.turnNumber, me.count])
   useEffect(() => {
     if (colorCard && !g.hand.some((c) => c.id === colorCard.id)) choose(undefined)
   }, [g.hand])
   function commitColor(color: (typeof colors)[number]) {
     if (!colorCard || pending || !mine || !connected) return
-    send({ type: 'play', card: colorCard.id, color, declare })
+    send({ type: 'play', card: colorCard.id, color })
     choose(undefined)
   }
   function play(c: Card, rect?: DOMRect) {
@@ -260,9 +258,10 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
       choose(c)
       return
     }
-    send({ type: 'play', card: c.id, declare })
+    send({ type: 'play', card: c.id })
   }
   if (g.phase === 'over') return <Victory g={g} send={send} reduce={reduced} />
+  const unoOpen = !!g.uno && !pending && connected && !blocked && !colorCard
   const effect = (
     { reverse: 'Reverse', skip: 'Skip!', draw_2: '+2', wild_draw_4: '+4' } as Record<string, string>
   )[g.top.face]
@@ -341,7 +340,7 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
               aria-label={g.debt ? 'DRAW ' + g.debt : 'Draw card'}
               onClick={() => send({ type: 'draw' })}
             >
-              <img key={g.recycled} draggable={false} className="face" alt="" src="/back.svg" />
+              <img key={g.recycled} draggable={false} className="face" alt="" src={cardBack} />
               <span key={g.debt} className={g.debt ? 'debt' : ''}>
                 {g.debt ? 'DRAW ' + g.debt : g.count ? 'Draw (' + g.count + ')' : 'Pass'}
               </span>
@@ -351,7 +350,7 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
                 <i key={i} aria-hidden="true" className="underCard" />
               ))}
               <div className="topCard">
-                {prep ? <img className="face" src="/back.svg" alt="" /> : <Face card={g.top} />}
+                {prep ? <img className="face" src={cardBack} alt="" /> : <Face card={g.top} />}
               </div>
               {!prep && (
                 <span key={g.color} className="activeColor">
@@ -381,16 +380,18 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
       </div>
       <div className="handBar">
         <Seat p={me} local g={g} clock={clock} />
+        <div className="unoActions" role="group" aria-label="UNO calls">
+          <button disabled={!unoOpen || g.uno !== g.me} onClick={() => send({ type: 'callUno' })}>
+            Call UNO
+          </button>
+          <button
+            disabled={!unoOpen || g.uno === g.me || !g.rules.penalty}
+            onClick={() => send({ type: 'catchUno' })}
+          >
+            Forgot to say UNO
+          </button>
+        </div>
         <div className="tools">
-          {me.count === 2 && !prep && (
-            <button
-              className={'call ' + (declare ? 'called' : '')}
-              aria-pressed={declare}
-              onClick={() => call(!declare)}
-            >
-              {declare && <Check size={16} />}Last card!
-            </button>
-          )}
           {g.rules.bonus > 0 && !prep && (
             <button
               className="tokens"

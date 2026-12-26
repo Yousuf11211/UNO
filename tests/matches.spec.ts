@@ -157,7 +157,7 @@ for (const n of [4, 6, 8])
       await Promise.all(
         players.map(async (page) => {
           await expect(page.locator('.opponents .seat')).toHaveCount(n - 1)
-          await expect(page.locator('.handCard img[src="/back.svg"]')).toHaveCount(7)
+          await expect(page.locator('.handCard img[src="/back.svg?v=uno-red"]')).toHaveCount(7)
           expect((await get(page)).hand).toEqual([])
         }),
       )
@@ -362,7 +362,9 @@ test('a confirmed win, Play Again and late requests leave both seats synchronize
     await expect(button(guest, 'Waiting for host')).toBeVisible()
     await button(host, 'Play Again').click()
     await expect(guest.locator('.arena')).toHaveAttribute('data-round', '2')
-    await expect(host.locator('.handCard img[src="/back.svg"]')).toHaveCount(7, { timeout: 8000 })
+    await expect(host.locator('.handCard img[src="/back.svg?v=uno-red"]')).toHaveCount(7, {
+      timeout: 8000,
+    })
     expect((await get(host)).access).toBeTruthy()
     await reveal(guest)
     const next = await get(guest)
@@ -414,7 +416,7 @@ test('round-robin arrivals, reconnect, fixed discard and individual stacked draw
               counts: ids.map((id) =>
                 Number(document.querySelector('[data-seat="' + id + '"] .who b')?.textContent),
               ),
-              backs: document.querySelectorAll('.handCard img[src="/back.svg"]').length,
+              backs: document.querySelectorAll('.handCard img[src="/back.svg?v=uno-red"]').length,
               flight: img?.dataset.to,
               x: img?.getBoundingClientRect().left || 0,
               clock: !!document.querySelector('.readyIn .clock'),
@@ -611,12 +613,11 @@ test('repeated two-seat reverses stay anchored and reject a second request in th
       if (!i) {
         await p.evaluate((id) => {
           const { round, revision } = window.match
-          window.wire.send(JSON.stringify({ type: 'play', card: id, round, revision, declare: true }))
+          window.wire.send(JSON.stringify({ type: 'play', card: id, round, revision }))
           window.wire.send(JSON.stringify({ type: 'draw', round, revision }))
         }, card.id)
         await p.waitForFunction(() => !!window.rejection)
       } else {
-        if (i === 5) await button(p, 'Last card!').tap()
         const el = p.locator('[data-card="' + card.id + '"]')
         await el.press('Enter')
         await el.press('p')
@@ -634,6 +635,90 @@ test('repeated two-seat reverses stay anchored and reject a second request in th
         }),
       )
     }
+  } finally {
+    await Promise.all(pages.map((page) => page.close()))
+  }
+})
+
+test('UNO buttons are adjacent and only a successful opponent catch draws cards', async ({
+  browser,
+}) => {
+  test.setTimeout(70000)
+  const pages = await room(browser, 2, 0)
+  const [p, q] = pages
+  const call = (page: Page) => button(page, 'Call UNO')
+  const report = (page: Page) => button(page, 'Forgot to say UNO')
+  async function idle() {
+    for (const page of pages) {
+      await expect(call(page)).toBeDisabled()
+      await expect(report(page)).toBeDisabled()
+    }
+  }
+  async function open() {
+    await expect(call(p)).toBeEnabled()
+    await expect(report(p)).toBeDisabled()
+    await expect(call(q)).toBeDisabled()
+    await expect(report(q)).toBeEnabled()
+    await expect(p.locator('.handCard')).toHaveCount(1)
+    await expect(q.locator('.opponents .who b')).toHaveText('1')
+  }
+  async function playWild() {
+    await expect(p.locator('.turn')).toHaveText('YOUR TURN')
+    await travel(p, 'drop')
+    await button(p, 'red').tap()
+    await expect(button(q, 'Draw card')).toBeEnabled()
+  }
+  try {
+    await tapFive(p)
+    for (let i = 1; i <= 3; i++) {
+      await p.locator('.picker').getByRole('button', { name: 'black wild', exact: true }).click()
+      await expect(p.locator('.strip img')).toHaveCount(i)
+    }
+    await button(p, 'Close').click()
+    await start(p)
+    await idle()
+    await Promise.all(pages.map(reveal))
+    for (const page of pages) {
+      const a = (await call(page).boundingBox())!,
+        b = (await report(page).boundingBox())!
+      expect(a.y).toBe(b.y)
+      expect(a.x + a.width).toBeLessThan(b.x)
+      expect(b.x + b.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    }
+    const cards = (await get(p)).hand
+    for (const card of cards.slice(3)) await send(p, { type: 'remove', card: card.id })
+    await expect(p.locator('.handCard')).toHaveCount(3)
+    await playWild()
+    await expect(p.locator('.handCard')).toHaveCount(2)
+    await idle()
+    await button(q, 'Draw card').click()
+    await playWild()
+    await open()
+    await p.reload()
+    await open()
+    await expect(p.locator('.local .who span')).toHaveText('1 card')
+    await p.waitForTimeout(450)
+    await p.screenshot({ path: test.info().outputPath('uno-call.png') })
+    await q.screenshot({ path: test.info().outputPath('uno-catch.png') })
+    const old = await get(q)
+    await call(p).tap()
+    await idle()
+    await send(q, { type: 'catchUno', revision: old.revision })
+    await q.waitForFunction(() => !!window.rejection)
+    expect((await get(p)).hand).toHaveLength(1)
+    await button(q, 'Draw card').click()
+    await button(p, 'Draw card').tap()
+    await button(q, 'Draw card').click()
+    await playWild()
+    await open()
+    const before = await get(q)
+    await report(q).dblclick()
+    await expect(p.locator('.handCard')).toHaveCount(3)
+    await expect(q.locator('.opponents .who b')).toHaveText('3')
+    await idle()
+    expect((await get(q)).turn).toBe(before.turn)
+    expect((await get(q)).revision).toBe(before.revision + 1)
+    expect((await get(q)).hand).toEqual(before.hand)
   } finally {
     await Promise.all(pages.map((page) => page.close()))
   }

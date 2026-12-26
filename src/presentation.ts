@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { dealStep, dealSettle, type View } from './game'
 import { layout, ordered, type Order } from './hand'
-import { faceUrl } from './art'
+import { cardBack, faceUrl } from './art'
 
 type Board = RefObject<HTMLElement | null>
-const back = '/back.svg'
 function handTarget(board: HTMLElement, id: string, me: string, count: number, index = count - 1) {
   if (id !== me) {
     const seat = board.querySelector('[data-seat="' + id + '"]')!
@@ -57,8 +56,8 @@ function flight(
     ')'
   const animation = img.animate(
     [
-      { transform: transform(from, src === back ? 0 : 5), opacity: 1 },
-      { transform: transform(to, src === back ? 0 : 3), opacity: 1 },
+      { transform: transform(from, src === cardBack ? 0 : 5), opacity: 1 },
+      { transform: transform(to, src === cardBack ? 0 : 3), opacity: 1 },
     ],
     { duration, delay, fill: 'forwards', easing: 'cubic-bezier(.28,.55,.47,1)' },
   )
@@ -103,7 +102,7 @@ function useDeal(game: View, board: Board, clock: number, reduced: boolean) {
         el!,
         el!.querySelector('.drawStack')!.getBoundingClientRect(),
         target,
-        back,
+        cardBack,
         remaining,
       )
       active.img.dataset.to = id
@@ -162,7 +161,14 @@ export function useTableView(
       commit({ game, connected })
       return
     }
-    const actor = shown.turn
+    // A successful catch draws into the previous player's hand, even off turn.
+    const actor =
+      shown.uno &&
+      game.turnNumber === shown.turnNumber &&
+      !game.uno &&
+      game.seats.some((s) => s.id === shown.uno && s.count > 1)
+        ? shown.uno
+        : shown.turn
     const before = shown.seats.find((s) => s.id === actor)!
     const after = game.seats.find((s) => s.id === actor)!
     const played = shown.top.id !== game.top.id
@@ -189,7 +195,7 @@ export function useTableView(
           el,
           deck,
           handTarget(el, actor, game.me, after.count, index),
-          back,
+          cardBack,
           225,
           (played ? 220 : 0) + i * 90,
         ),
