@@ -74,7 +74,7 @@ function App(){
   return()=>{document.removeEventListener('fullscreenchange',update);window.removeEventListener('online',network);window.removeEventListener('offline',network)}
  },[])
  useEffect(()=>{
-  if(modal==='join')fetch('/api/public').then(r=>r.json<typeof publicRooms>()).then(setPublic).catch(()=>setPublic([]))
+  if(modal==='join')fetch('/api/public').then(r=>r.json()).then(setPublic).catch(()=>setPublic([]))
  },[modal])
  useEffect(()=>{
   if(!code)return
@@ -87,7 +87,7 @@ function App(){
     if(stop)return
     if(!res.ok){
      if(res.status>=500)throw Error()
-     end((await res.json<{error:string}>()).error);return
+     end((await res.json()).error);return
     }
     const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/room/'+code)
     socket.current=ws
@@ -124,7 +124,7 @@ function App(){
   setBusy(true);setErr('')
   try{
    const res=await fetch(rules?'/api/create':'/api/room/'+joinCode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,avatar,rules}),signal:AbortSignal.timeout(12000)})
-   const data=await res.json<{error:string,code:string}>()
+   const data=await res.json()
    if(!res.ok){setErr(data.error);return}
    history.replaceState(null,'','/?room='+data.code);setCode(data.code);dialog()
   }catch{setErr('Could not connect. Check your connection and try again.')}finally{setBusy(false)}

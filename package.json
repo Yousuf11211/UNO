@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "assets": "node scripts/cards.mjs",
-    "dev": "npm run build && wrangler dev --port 8787",
-    "build": "npm run assets && tsc --noEmit && vite build",
+    "dev": "node scripts/local.mjs && npm run build && wrangler dev --port 8787",
+    "build": "npm run assets && tsc --noEmit && tsc -p worker && vite build",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "node scripts/local.mjs && npm run build && playwright test",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
