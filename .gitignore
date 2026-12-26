@@ -1,0 +1,10 @@
+.idea/
+node_modules/
+.wrangler/
+dist/
+public/cards/
+.dev.vars*
+.env*
+playwright-report/
+test-results/
+*.log

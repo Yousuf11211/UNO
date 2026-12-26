@@ -1,0 +1,527 @@
+[
+  {
+    "id": 1,
+    "color": "yellow",
+    "face": "0",
+    "source": "Individual/Numbered/yellow_0.png",
+    "url": "/cards/yellow_0.png"
+  },
+  {
+    "id": 2,
+    "color": "yellow",
+    "face": "1",
+    "source": "Individual/Numbered/yellow_1.png",
+    "url": "/cards/yellow_1.png"
+  },
+  {
+    "id": 3,
+    "color": "yellow",
+    "face": "2",
+    "source": "Individual/Numbered/yellow_2.png",
+    "url": "/cards/yellow_2.png"
+  },
+  {
+    "id": 4,
+    "color": "yellow",
+    "face": "3",
+    "source": "Individual/Numbered/yellow_3.png",
+    "url": "/cards/yellow_3.png"
+  },
+  {
+    "id": 5,
+    "color": "yellow",
+    "face": "4",
+    "source": "Individual/Numbered/yellow_4.png",
+    "url": "/cards/yellow_4.png"
+  },
+  {
+    "id": 6,
+    "color": "yellow",
+    "face": "5",
+    "source": "Individual/Numbered/yellow_5.png",
+    "url": "/cards/yellow_5.png"
+  },
+  {
+    "id": 7,
+    "color": "yellow",
+    "face": "6",
+    "source": "Individual/Numbered/yellow_6.png",
+    "url": "/cards/yellow_6.png"
+  },
+  {
+    "id": 8,
+    "color": "yellow",
+    "face": "7",
+    "source": "Individual/Numbered/yellow_7.png",
+    "url": "/cards/yellow_7.png"
+  },
+  {
+    "id": 9,
+    "color": "yellow",
+    "face": "8",
+    "source": "Individual/Numbered/yellow_8.png",
+    "url": "/cards/yellow_8.png"
+  },
+  {
+    "id": 10,
+    "color": "yellow",
+    "face": "9",
+    "source": "Individual/Numbered/yellow_9.png",
+    "url": "/cards/yellow_9.png"
+  },
+  {
+    "id": 11,
+    "color": "yellow",
+    "face": "draw_2",
+    "source": "Individual/Special/yellow_draw_2.png",
+    "url": "/cards/yellow_draw_2.png"
+  },
+  {
+    "id": 12,
+    "color": "yellow",
+    "face": "reverse",
+    "source": "Individual/Special/yellow_reverse.png",
+    "url": "/cards/yellow_reverse.png"
+  },
+  {
+    "id": 13,
+    "color": "yellow",
+    "face": "skip",
+    "source": "Individual/Special/yellow_skip.png",
+    "url": "/cards/yellow_skip.png"
+  },
+  {
+    "id": 14,
+    "color": "yellow",
+    "face": "wild_draw_4",
+    "source": "Individual/Special/yellow_wild_draw_4.png",
+    "url": "/cards/yellow_wild_draw_4.png"
+  },
+  {
+    "id": 15,
+    "color": "yellow",
+    "face": "wild",
+    "source": "Individual/Special/yellow_wild.png",
+    "url": "/cards/yellow_wild.png"
+  },
+  {
+    "id": 16,
+    "color": "red",
+    "face": "0",
+    "source": "Individual/Numbered/red_0.png",
+    "url": "/cards/red_0.png"
+  },
+  {
+    "id": 17,
+    "color": "red",
+    "face": "1",
+    "source": "Individual/Numbered/red_1.png",
+    "url": "/cards/red_1.png"
+  },
+  {
+    "id": 18,
+    "color": "red",
+    "face": "2",
+    "source": "Individual/Numbered/red_2.png",
+    "url": "/cards/red_2.png"
+  },
+  {
+    "id": 19,
+    "color": "red",
+    "face": "3",
+    "source": "Individual/Numbered/red_3.png",
+    "url": "/cards/red_3.png"
+  },
+  {
+    "id": 20,
+    "color": "red",
+    "face": "4",
+    "source": "Individual/Numbered/red_4.png",
+    "url": "/cards/red_4.png"
+  },
+  {
+    "id": 21,
+    "color": "red",
+    "face": "5",
+    "source": "Individual/Numbered/red_5.png",
+    "url": "/cards/red_5.png"
+  },
+  {
+    "id": 22,
+    "color": "red",
+    "face": "6",
+    "source": "Individual/Numbered/red_6.png",
+    "url": "/cards/red_6.png"
+  },
+  {
+    "id": 23,
+    "color": "red",
+    "face": "7",
+    "source": "Individual/Numbered/red_7.png",
+    "url": "/cards/red_7.png"
+  },
+  {
+    "id": 24,
+    "color": "red",
+    "face": "8",
+    "source": "Individual/Numbered/red_8.png",
+    "url": "/cards/red_8.png"
+  },
+  {
+    "id": 25,
+    "color": "red",
+    "face": "9",
+    "source": "Individual/Numbered/red_9.png",
+    "url": "/cards/red_9.png"
+  },
+  {
+    "id": 26,
+    "color": "red",
+    "face": "draw_2",
+    "source": "Individual/Special/red_draw_2.png",
+    "url": "/cards/red_draw_2.png"
+  },
+  {
+    "id": 27,
+    "color": "red",
+    "face": "reverse",
+    "source": "Individual/Special/red_reverse.png",
+    "url": "/cards/red_reverse.png"
+  },
+  {
+    "id": 28,
+    "color": "red",
+    "face": "skip",
+    "source": "Individual/Special/red_skip.png",
+    "url": "/cards/red_skip.png"
+  },
+  {
+    "id": 29,
+    "color": "red",
+    "face": "wild_draw_4",
+    "source": "Individual/Special/red_wild_draw_4.png",
+    "url": "/cards/red_wild_draw_4.png"
+  },
+  {
+    "id": 30,
+    "color": "red",
+    "face": "wild",
+    "source": "Individual/Special/red_wild.png",
+    "url": "/cards/red_wild.png"
+  },
+  {
+    "id": 31,
+    "color": "blue",
+    "face": "0",
+    "source": "Individual/Numbered/blue_0.png",
+    "url": "/cards/blue_0.png"
+  },
+  {
+    "id": 32,
+    "color": "blue",
+    "face": "1",
+    "source": "Individual/Numbered/blue_1.png",
+    "url": "/cards/blue_1.png"
+  },
+  {
+    "id": 33,
+    "color": "blue",
+    "face": "2",
+    "source": "Individual/Numbered/blue_2.png",
+    "url": "/cards/blue_2.png"
+  },
+  {
+    "id": 34,
+    "color": "blue",
+    "face": "3",
+    "source": "Individual/Numbered/blue_3.png",
+    "url": "/cards/blue_3.png"
+  },
+  {
+    "id": 35,
+    "color": "blue",
+    "face": "4",
+    "source": "Individual/Numbered/blue_4.png",
+    "url": "/cards/blue_4.png"
+  },
+  {
+    "id": 36,
+    "color": "blue",
+    "face": "5",
+    "source": "Individual/Numbered/blue_5.png",
+    "url": "/cards/blue_5.png"
+  },
+  {
+    "id": 37,
+    "color": "blue",
+    "face": "6",
+    "source": "Individual/Numbered/blue_6.png",
+    "url": "/cards/blue_6.png"
+  },
+  {
+    "id": 38,
+    "color": "blue",
+    "face": "7",
+    "source": "Individual/Numbered/blue_7.png",
+    "url": "/cards/blue_7.png"
+  },
+  {
+    "id": 39,
+    "color": "blue",
+    "face": "8",
+    "source": "Individual/Numbered/blue_8.png",
+    "url": "/cards/blue_8.png"
+  },
+  {
+    "id": 40,
+    "color": "blue",
+    "face": "9",
+    "source": "Individual/Numbered/blue_9.png",
+    "url": "/cards/blue_9.png"
+  },
+  {
+    "id": 41,
+    "color": "blue",
+    "face": "draw_2",
+    "source": "Individual/Special/blue_draw_2.png",
+    "url": "/cards/blue_draw_2.png"
+  },
+  {
+    "id": 42,
+    "color": "blue",
+    "face": "reverse",
+    "source": "Individual/Special/blue_reverse.png",
+    "url": "/cards/blue_reverse.png"
+  },
+  {
+    "id": 43,
+    "color": "blue",
+    "face": "skip",
+    "source": "Individual/Special/blue_skip.png",
+    "url": "/cards/blue_skip.png"
+  },
+  {
+    "id": 44,
+    "color": "blue",
+    "face": "wild_draw_4",
+    "source": "Individual/Special/blue_wild_draw_4.png",
+    "url": "/cards/blue_wild_draw_4.png"
+  },
+  {
+    "id": 45,
+    "color": "blue",
+    "face": "wild",
+    "source": "Individual/Special/blue_wild.png",
+    "url": "/cards/blue_wild.png"
+  },
+  {
+    "id": 46,
+    "color": "green",
+    "face": "0",
+    "source": "Individual/Numbered/green_0.png",
+    "url": "/cards/green_0.png"
+  },
+  {
+    "id": 47,
+    "color": "green",
+    "face": "1",
+    "source": "Individual/Numbered/green_1.png",
+    "url": "/cards/green_1.png"
+  },
+  {
+    "id": 48,
+    "color": "green",
+    "face": "2",
+    "source": "Individual/Numbered/green_2.png",
+    "url": "/cards/green_2.png"
+  },
+  {
+    "id": 49,
+    "color": "green",
+    "face": "3",
+    "source": "Individual/Numbered/green_3.png",
+    "url": "/cards/green_3.png"
+  },
+  {
+    "id": 50,
+    "color": "green",
+    "face": "4",
+    "source": "Individual/Numbered/green_4.png",
+    "url": "/cards/green_4.png"
+  },
+  {
+    "id": 51,
+    "color": "green",
+    "face": "5",
+    "source": "Individual/Numbered/green_5.png",
+    "url": "/cards/green_5.png"
+  },
+  {
+    "id": 52,
+    "color": "green",
+    "face": "6",
+    "source": "Individual/Numbered/green_6.png",
+    "url": "/cards/green_6.png"
+  },
+  {
+    "id": 53,
+    "color": "green",
+    "face": "7",
+    "source": "Individual/Numbered/green_7.png",
+    "url": "/cards/green_7.png"
+  },
+  {
+    "id": 54,
+    "color": "green",
+    "face": "8",
+    "source": "Individual/Numbered/green_8.png",
+    "url": "/cards/green_8.png"
+  },
+  {
+    "id": 55,
+    "color": "green",
+    "face": "9",
+    "source": "Individual/Numbered/green_9.png",
+    "url": "/cards/green_9.png"
+  },
+  {
+    "id": 56,
+    "color": "green",
+    "face": "draw_2",
+    "source": "Individual/Special/green_draw_2.png",
+    "url": "/cards/green_draw_2.png"
+  },
+  {
+    "id": 57,
+    "color": "green",
+    "face": "reverse",
+    "source": "Individual/Special/green_reverse.png",
+    "url": "/cards/green_reverse.png"
+  },
+  {
+    "id": 58,
+    "color": "green",
+    "face": "skip",
+    "source": "Individual/Special/green_skip.png",
+    "url": "/cards/green_skip.png"
+  },
+  {
+    "id": 59,
+    "color": "green",
+    "face": "wild_draw_4",
+    "source": "Individual/Special/green_wild_draw_4.png",
+    "url": "/cards/green_wild_draw_4.png"
+  },
+  {
+    "id": 60,
+    "color": "green",
+    "face": "wild",
+    "source": "Individual/Special/green_wild.png",
+    "url": "/cards/green_wild.png"
+  },
+  {
+    "id": 61,
+    "color": "black",
+    "face": "0",
+    "source": "Individual/Numbered/black_0.png",
+    "url": "/cards/black_0.png"
+  },
+  {
+    "id": 62,
+    "color": "black",
+    "face": "1",
+    "source": "Individual/Numbered/black_1.png",
+    "url": "/cards/black_1.png"
+  },
+  {
+    "id": 63,
+    "color": "black",
+    "face": "2",
+    "source": "Individual/Numbered/black_2.png",
+    "url": "/cards/black_2.png"
+  },
+  {
+    "id": 64,
+    "color": "black",
+    "face": "3",
+    "source": "Individual/Numbered/black_3.png",
+    "url": "/cards/black_3.png"
+  },
+  {
+    "id": 65,
+    "color": "black",
+    "face": "4",
+    "source": "Individual/Numbered/black_4.png",
+    "url": "/cards/black_4.png"
+  },
+  {
+    "id": 66,
+    "color": "black",
+    "face": "5",
+    "source": "Individual/Numbered/black_5.png",
+    "url": "/cards/black_5.png"
+  },
+  {
+    "id": 67,
+    "color": "black",
+    "face": "6",
+    "source": "Individual/Numbered/black_6.png",
+    "url": "/cards/black_6.png"
+  },
+  {
+    "id": 68,
+    "color": "black",
+    "face": "7",
+    "source": "Individual/Numbered/black_7.png",
+    "url": "/cards/black_7.png"
+  },
+  {
+    "id": 69,
+    "color": "black",
+    "face": "8",
+    "source": "Individual/Numbered/black_8.png",
+    "url": "/cards/black_8.png"
+  },
+  {
+    "id": 70,
+    "color": "black",
+    "face": "9",
+    "source": "Individual/Numbered/black_9.png",
+    "url": "/cards/black_9.png"
+  },
+  {
+    "id": 71,
+    "color": "black",
+    "face": "draw_2",
+    "source": "Individual/Special/black_draw_2.png",
+    "url": "/cards/black_draw_2.png"
+  },
+  {
+    "id": 72,
+    "color": "black",
+    "face": "reverse",
+    "source": "Individual/Special/black_reverse.png",
+    "url": "/cards/black_reverse.png"
+  },
+  {
+    "id": 73,
+    "color": "black",
+    "face": "skip",
+    "source": "Individual/Special/black_skip.png",
+    "url": "/cards/black_skip.png"
+  },
+  {
+    "id": 74,
+    "color": "black",
+    "face": "wild_draw_4",
+    "source": "Individual/Special/black_wild_draw_4.png",
+    "url": "/cards/black_wild_draw_4.png"
+  },
+  {
+    "id": 75,
+    "color": "black",
+    "face": "wild",
+    "source": "Individual/Special/black_wild.png",
+    "url": "/cards/black_wild.png"
+  }
+]
