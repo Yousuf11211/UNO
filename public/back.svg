@@ -1,7 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 965 1507">
-<defs><pattern id="h" width="124" height="124" patternUnits="userSpaceOnUse"><path d="m62 2 60 60-60 60L2 62z" fill="#7042d3" stroke="#8458ec" stroke-width="7"/></pattern></defs>
-<rect x="11" y="11" width="943" height="1485" rx="129" fill="white" stroke="#211c43" stroke-width="22"/>
-<rect x="53" y="53" width="859" height="1401" rx="88" fill="url(#h)" stroke="#211c43" stroke-width="20"/>
-<path d="M485 276 846 752 485 1230 119 752Z" stroke="#211c43" stroke-width="34" stroke-linejoin="round" fill="white"/>
-<path d="M620 386 246 798l178 12-80 322 370-457H530Z" fill="#ffda30" stroke="#211c43" stroke-linejoin="round" stroke-width="32"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 312.33" role="img" aria-label="UNO">
+  <defs>
+    <linearGradient id="field" x2=".35" y2="1">
+      <stop stop-color="#3928a3"/><stop offset=".52" stop-color="#8243ef"/><stop offset="1" stop-color="#322091"/>
+    </linearGradient>
+    <pattern id="tiles" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 16 16 0 32 16 16 32Z" fill="#20194a" opacity=".14"/>
+      <path d="M11 16Q16 16 16 10Q16 16 21 16Q16 16 16 22Q16 16 11 16" fill="#fff" opacity=".24"/>
+    </pattern>
+    <g id="trim">
+      <path d="M18 85V33Q18 18 33 18H167Q182 18 182 33V68" fill="none" stroke="#bfaaff" stroke-width="2"/>
+      <path fill="#ffde36" d="M38 25Q39 38 51 39Q39 40 38 53Q37 40 25 39Q37 38 38 25"/>
+      <path fill="#fff" d="M160 33Q160 41 168 42Q160 42 160 51Q160 42 152 42Q160 41 160 33"/>
+      <path d="m67 52 33-22 33 22-33-12Z" fill="#b9a0ff"/>
+    </g>
+    <!-- Outlined lettering keeps the mark identical inside small image elements. -->
+    <path id="un" d="M20 125H38V163Q38 173 45 173Q52 173 52 163V125H70V164Q70 189 45 189Q20 189 20 164Z M76 125H93L110 155V125H127V187H110L93 157V187H76Z"/>
+    <path id="o" fill-rule="evenodd" d="M158 123Q184 123 184 156Q184 189 158 189Q132 189 132 156Q132 123 158 123Z M158 140Q150 140 150 156Q150 172 158 172Q166 172 166 156Q166 140 158 140Z"/>
+  </defs>
+  <rect x="2" y="2" width="196" height="308" rx="26" fill="#fff" stroke="#191335" stroke-width="4"/>
+  <rect x="10" y="10" width="180" height="292" rx="19" fill="url(#field)" stroke="#191335" stroke-width="4"/>
+  <rect x="12" y="12" width="176" height="288" rx="17" fill="url(#tiles)"/>
+  <use href="#trim"/><use href="#trim" transform="rotate(180 100 156)"/>
+  <path d="M100 55 174 146 100 257 26 158Z" fill="#332069" stroke="#b897ff" stroke-width="3"/>
+  <g transform="rotate(-10 100 156) translate(17 0) skewX(-7)">
+    <g stroke="#191335" stroke-width="10" stroke-linejoin="round"><use href="#un"/><use href="#o"/></g>
+    <use href="#un" fill="white"/><use href="#o" fill="#ffde36"/>
+  </g>
 </svg>

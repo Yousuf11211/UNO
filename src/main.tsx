@@ -15,7 +15,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  KeyRound,
   UserRound,
   ArrowRight,
 } from 'lucide-react'
@@ -23,11 +22,13 @@ import '@fontsource-variable/outfit'
 import '@fontsource/luckiest-guy/latin-400.css'
 import './style.css'
 import { Wordmark, Avatar, Hero, names, preload } from './art'
-import { defaults, type Action, type View, type Rules } from './game'
-import { Lobby, Table, Powers, RuleForm, Guide, Toggle } from './room'
+import { defaults, type Action, type View, type PublicRules as Rules } from './game'
+import { Table } from './table'
+import { Lobby, Powers, RuleForm, Guide, Toggle } from './room'
 
 type Dialog =
   'join' | 'create' | 'rules' | 'settings' | 'guide' | 'leave' | 'pin' | 'powers' | 'avatars' | ''
+const gesture = { taps: 5, windowMs: 4000 }
 const query = new URLSearchParams(location.search)
 const invite = query.get('join')?.match(/^\d{6}$/)?.[0] || ''
 const active = query.get('room')?.match(/^\d{6}$/)?.[0] || ''
@@ -55,7 +56,8 @@ function Modal({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
-    d.showModal()
+    if (wide) d.show()
+    else d.showModal()
     return () => d.close()
   }, [])
   return (
@@ -129,10 +131,28 @@ function App() {
   const socket = useRef<WebSocket | null>(null)
   const wantsPanel = useRef(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const taps = useRef<number[]>([])
+  const sending = useRef<number | null>(null)
+  function emblem() {
+    if (!game || !game.rules.private || game.phase === 'over' || game.phase === 'dealing') return
+    const now = performance.now()
+    taps.current = taps.current.filter((time) => now - time <= gesture.windowMs)
+    taps.current.push(now)
+    if (taps.current.length >= gesture.taps) {
+      taps.current = []
+      if (game.access) openPanel()
+      else dialog('pin')
+    }
+  }
   function send(a: Action) {
     setErr('')
-    if (socket.current?.readyState === 1) socket.current.send(JSON.stringify(a))
-    else setErr('Reconnecting. Try again shortly.')
+    if (socket.current?.readyState === 1) {
+      if (game && ['play', 'draw', 'bonus'].includes(a.type)) {
+        if (sending.current !== null) return
+        sending.current = game.revision
+      }
+      socket.current.send(JSON.stringify({ ...a, round: game?.round, revision: game?.revision }))
+    } else setErr('Reconnecting. Try again shortly.')
   }
   function dialog(next: Dialog = '') {
     if (modal === 'powers' && next !== 'powers') send({ type: 'hide' })
@@ -142,7 +162,7 @@ function App() {
   }
   function leave() {
     wantsPanel.current = false
-    if (game?.phase !== 'playing' && connected) send({ type: 'leave' })
+    if ((game?.phase === 'lobby' || game?.phase === 'over') && connected) send({ type: 'leave' })
     setCode('')
     setGame(undefined)
     setConnected(false)
@@ -185,6 +205,8 @@ function App() {
       retries = 0,
       timeout = 0,
       heartbeat = 0
+    sending.current = null
+    taps.current = []
     preload()
     const end = (msg: string) => {
       setCode('')
@@ -220,6 +242,7 @@ function App() {
           last = Date.now()
           if (stop || data === 'pong') return
           const { state, error, now } = JSON.parse(data) as { state: View; error?: string; now: number }
+          if (error || state.revision !== sending.current) sending.current = null
           if (error) {
             wantsPanel.current = false
             setErr(error)
@@ -236,7 +259,10 @@ function App() {
             wantsPanel.current = false
           }
           show((old) => {
-            if ((old === 'powers' && !state.panel) || (old === 'pin' && !state.rules.powers)) return ''
+            if (state.phase === 'dealing' && (old === 'powers' || old === 'pin')) {
+              return ''
+            }
+            if ((old === 'powers' && !state.panel) || (old === 'pin' && !state.rules.private)) return ''
             if ((old === 'powers' || old === 'pin') && state.phase === 'over') return ''
             if (old === 'rules' && (state.phase !== 'lobby' || state.me !== state.host)) return ''
             return old
@@ -246,6 +272,7 @@ function App() {
         ws.onclose = (e) => {
           clearInterval(heartbeat)
           if (stop) return
+          sending.current = null
           setConnected(false)
           show('')
           wantsPanel.current = false
@@ -288,7 +315,7 @@ function App() {
       const res = await fetch(rules ? '/api/create' : '/api/room/' + joinCode, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, avatar, rules }),
+        body: JSON.stringify({ name, avatar, rules }, (key, v) => (key === 'powers' ? undefined : v)),
         signal: AbortSignal.timeout(12000),
       })
       const data = await res.json()
@@ -352,12 +379,12 @@ function App() {
     rules: 'Room settings',
     settings: 'Settings',
     guide: 'How to play',
-    pin: 'Private PIN',
-    powers: 'Power panel',
+    pin: 'Access Code',
+    powers: 'Private Controls',
     leave: 'Leave room?',
     avatars: 'Choose your avatar',
   }
-  const powered = game?.rules.powers && game.phase !== 'over'
+  const atTable = game && game.phase !== 'lobby'
   function openPanel(pin?: string) {
     wantsPanel.current = true
     send(pin ? { type: 'unlock', pin } : { type: 'open' })
@@ -365,7 +392,12 @@ function App() {
   return (
     <MotionConfig reducedMotion={reduce ? 'always' : 'user'}>
       <div
-        className={'shell ' + (reduce ? 'reduce' : '')}
+        className={
+          'shell ' +
+          (atTable ? 'atTable ' : '') +
+          (modal === 'powers' ? 'docked ' : '') +
+          (reduce ? 'reduce' : '')
+        }
         onClickCapture={(e) => {
           if (sound && (e.target as Element).closest('button')) clickSound()
         }}
@@ -376,9 +408,22 @@ function App() {
         </div>
         <header>
           <div className="brand">
-            <img src="/bolt.svg" alt="" />
+            {game ? (
+              <button className="emblem" aria-label="UNO emblem" onClick={emblem}>
+                <img src="/uno.svg" draggable={false} alt="" />
+              </button>
+            ) : (
+              <img src="/uno.svg" alt="" />
+            )}
             <Wordmark />
           </div>
+          {atTable && (
+            <div className="match-info">
+              Room {code}
+              <i />
+              Round {game.round}
+            </div>
+          )}
           <nav>
             {game && (
               <button
@@ -388,16 +433,6 @@ function App() {
                 onClick={() => dialog('leave')}
               >
                 <DoorOpen />
-              </button>
-            )}
-            {powered && (
-              <button
-                className="control"
-                title="Private controls"
-                aria-label="Private controls"
-                onClick={() => (game.access ? openPanel() : dialog('pin'))}
-              >
-                <KeyRound />
               </button>
             )}
             <button className="control help" aria-label="How to play" onClick={() => dialog('guide')}>
@@ -500,7 +535,15 @@ function App() {
             {game.phase === 'lobby' ? (
               <Lobby game={game} code={code} send={send} configure={() => dialog('rules')} />
             ) : (
-              <Table game={game} send={send} clock={clock} leave={leave} />
+              <Table
+                key={game.round}
+                game={game}
+                send={send}
+                clock={clock}
+                connected={connected}
+                reduce={reduce}
+                blocked={!!modal && modal !== 'powers'}
+              />
             )}
           </main>
         )}
@@ -556,7 +599,7 @@ function App() {
             {modal === 'leave' && (
               <div className="stack">
                 <p>
-                  {game?.phase === 'playing'
+                  {game && ['playing', 'preparing', 'dealing'].includes(game.phase)
                     ? 'Your seat stays reserved. Use the same browser and room code to return.'
                     : 'Your seat will be released.'}
                 </p>
@@ -631,23 +674,24 @@ function App() {
                   field.value = ''
                 }}
               >
-                <p>Enter the six-digit power PIN. Only one player can unlock powers in this room.</p>
                 <input
                   autoFocus
                   required
                   type="password"
                   name="pin"
-                  aria-label="Secret PIN"
+                  aria-label="Access code"
                   pattern="[0-9]{6}"
                   inputMode="numeric"
                   className="field digits"
                   maxLength={6}
                   autoComplete="off"
                 />
-                <button className="btn primary">Unlock</button>
+                <button className="btn primary">Continue</button>
               </form>
             )}
-            {modal === 'powers' && game?.panel && <Powers game={game} send={send} />}
+            {modal === 'powers' && game?.panel && (
+              <Powers key={game.phase} clock={clock} game={game} send={send} />
+            )}
           </Modal>
         )}
       </div>

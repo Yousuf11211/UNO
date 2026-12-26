@@ -7,6 +7,8 @@ import {
   view,
   top,
   timeout,
+  due,
+  dealStep,
   settings,
   type Match,
   type Seat,
@@ -71,23 +73,28 @@ describe('exhaustion', () => {
         ),
         active = top(m)
       m.debt = 6
-      step(m, draw)
+      for (let i = 0; i < Math.min(n + 1, 6); i++) step(m, draw)
       expect(m.seats[0].hand).toHaveLength(2 + Math.min(n + 1, 6))
       expect(m.debt).toBe(0)
       expect(top(m)).toBe(active)
       expect(m.turn).toBe('b')
     },
   )
-  it.each(['draw_2', 'wild_draw_4'])('keeps %s on top during automatic penalty', (face) => {
+  it.each(['draw_2', 'wild_draw_4'])('keeps %s on top during manual penalty', (face) => {
     const m = setup(),
       c = card(face, face === 'draw_2' ? 'red' : 'black')
     m.seats[0].hand.push(c)
     step(m, { type: 'play', card: c.id, color: 'green' })
+    expect(m.seats[1].hand.length).toBe(1)
+    expect(m.turn).toBe('b')
+    expect(m.debt).toBe(face === 'draw_2' ? 2 : 4)
+    step(m, draw)
+    expect(m.debt).toBe(0)
     expect(m.seats[1].hand.length).toBe(2)
     expect(top(m)).toBe(c)
     expect(m.turn).toBe('a')
   })
-  it('handles last-card and automatic draw penalties sharing the final discard', () => {
+  it('handles last-card and manual draw penalties sharing the final discard', () => {
     const m = setup(),
       c = card('draw_2')
     m.seats[0].hand[0] = c
@@ -124,6 +131,7 @@ describe('exhaustion', () => {
     m.debt = 4
     step(m, draw)
     expect(m.seats[0].hand[2]).toBe(c)
+    step(m, draw)
     expect(m.pile).toEqual([])
     expect(m.next).toBe('')
   })
@@ -189,6 +197,7 @@ describe('rules and privacy', () => {
     const picks = m.pile.slice(0, 6)
     for (const c of picks) step(m, { type: 'add', card: c.id }, 'a')
     step(m, { type: 'start' }, 'a')
+    timeout(m, m.deadline)
     expect(m.seats[0].hand.slice(0, 6)).toEqual(picks)
     expect(m.seats.every((p) => p.hand.length === 10)).toBe(true)
   })
@@ -223,7 +232,11 @@ describe('rules and privacy', () => {
     step(m, { type: 'play', card: x.id })
     step(m, { type: 'play', card: y.id, declare: true, color: 'blue' })
     expect(m.debt).toBe(6)
-    step(m, draw)
+    for (let i = 6; i > 0; i--) {
+      expect(view(m, 'a').debt).toBe(i)
+      expect(view(m, 'b').debt).toBe(i)
+      step(m, draw)
+    }
     expect(m.seats[0].hand.length).toBe(8)
   })
   it.each(['reverse', 'skip'])('handles %s for two players', (face) => {
@@ -238,6 +251,7 @@ describe('rules and privacy', () => {
       const m = lobby(count)
       m.rules.stack = true
       step(m, { type: 'start' }, 'a')
+      timeout(m, m.deadline + 10000)
       for (let i = 0; i < 1000 && m.phase === 'playing'; i++) {
         const id = view(m, m.turn).legal[0]
         step(m, id ? { type: 'play', card: id, declare: true, color: 'red' } : draw)
@@ -245,4 +259,240 @@ describe('rules and privacy', () => {
       expect(m.phase).toBe('over')
     }
   })
+})
+
+describe('synchronized rounds', () => {
+  it.each([2, 4, 6, 8])('deals hidden hands for %i seats, then releases them on the server', (n) => {
+    const m = lobby(n)
+    act(m, 'a', { type: 'start' }, 100)
+    expect(m.phase).toBe('dealing')
+    expect(m.deadline).toBe(480 + n * 7 * dealStep)
+    expect(view(m, 'a', true).panel).toBeUndefined()
+    expect(view(m, 'a').hand).toEqual([])
+    expect(() => act(m, 'a', { type: 'prepare' })).toThrow()
+    timeout(m, m.deadline - 1)
+    expect(m.phase).toBe('dealing')
+    const revealAt = m.deadline + 10000
+    timeout(m, m.deadline)
+    expect(m.deadline).toBe(revealAt)
+    for (const s of m.seats) {
+      const v = view(m, s.id)
+      expect(v.hand).toEqual([])
+      expect(v.legal).toEqual([])
+      expect(v.rules).not.toHaveProperty('powers')
+      expect(v).not.toHaveProperty('panel')
+      expect(() => act(m, s.id, draw, 5100)).toThrow()
+    }
+    const hand = m.seats[0].hand
+    for (const old of [...hand]) {
+      const c = m.pile[0]
+      step(m, { type: 'prepare', target: old.id, card: c.id }, 'a')
+      expect(hand).toContain(c)
+      expect(hand).toHaveLength(7)
+    }
+    expect(view(m, 'a', true).panel?.custom).toHaveLength(7)
+    expect(view(m, 'a', true).panel?.others).toHaveLength(0)
+    expect(() => act(m, 'b', { type: 'prepare' })).toThrow()
+    timeout(m, revealAt - 1)
+    expect(m.phase).toBe('preparing')
+    timeout(m, revealAt)
+    expect(m.deadline).toBe(revealAt + 30000)
+    expect(view(m, 'b').hand).toHaveLength(7)
+    expect(() => act(m, 'a', { type: 'prepare', target: hand[0].id, card: m.pile[0].id })).toThrow()
+    const before = ids(m)
+    m.debt = 6
+    timeout(m, revealAt + 30000)
+    timeout(m, revealAt + 30000)
+    expect(hand).toHaveLength(7)
+    expect(m.seats[0].owed).toBe(6)
+    expect(m.turn).toBe('b')
+    expect(ids(m)).toEqual(before)
+  })
+  it('restores the original turn deadline after a brief disconnect', () => {
+    const m = lobby()
+    act(m, 'a', { type: 'start' }, 100)
+    const start = m.deadline + 10000
+    timeout(m, start)
+    const seat = m.seats[0]
+    seat.online = false
+    seat.away = start + 4000
+    expect(view(m, 'b').deadline).toBe(start + 9000)
+    seat.online = true
+    timeout(m, start + 6000)
+    expect(view(m, 'a').deadline).toBe(start + 30000)
+  })
+  it('preserves seat ownership but clears gameplay state on restart', () => {
+    const m = setup(makeDeck())
+    m.phase = 'over'
+    m.debt = 12
+    m.seats[0].tokens = 1
+    act(m, 'a', { type: 'again' }, 20000)
+    expect(m.phase).toBe('dealing')
+    expect(m.seats).toHaveLength(2)
+    expect(m.deadline).toBe(20380 + 14 * dealStep)
+    expect(m.owner).toBe('a')
+    expect(m.debt).toBe(0)
+    expect(m.seats[0].tokens).toBe(0)
+    timeout(m, m.deadline + 10000)
+    expect(m.turn).toBe('b')
+  })
+})
+
+describe('manual drawing and turns', () => {
+  it.each([
+    ['draw_2', 'draw_2', 4],
+    ['wild_draw_4', 'wild_draw_4', 8],
+    ['draw_2', 'wild_draw_4', 6],
+    ['wild_draw_4', 'draw_2', 6],
+  ] as const)('stacks %s and %s and locks on the first draw', (x, y, total) => {
+    const m = setup(makeDeck())
+    m.rules.stack = true
+    const a = card(x),
+      b = card(y, 'blue'),
+      spare = card('wild_draw_4', 'black')
+    m.seats[0].hand.push(a, spare)
+    m.seats[1].hand.push(b, card('wild', 'black'))
+    step(m, { type: 'play', card: a.id, color: 'green' })
+    expect(view(m, 'b').legal).toEqual([b.id])
+    step(m, { type: 'play', card: b.id, color: 'red' })
+    expect(m.debt).toBe(total)
+    expect(view(m, 'a').legal).toEqual([spare.id])
+    m.seats[0].tokens = 1
+    expect(() => act(m, 'a', { type: 'bonus' })).toThrow()
+    for (let i = 0; i < total; i++) {
+      expect(m.turn).toBe('a')
+      expect(m.debt).toBe(total - i)
+      step(m, draw)
+      expect(m.seats[0].hand).toHaveLength(4 + i)
+      expect(view(m, 'a').legal).toEqual([])
+      expect(() => act(m, 'a', { type: 'play', card: spare.id, color: 'blue' })).toThrow()
+    }
+    expect(m.turn).toBe('b')
+    expect(m.debt).toBe(0)
+  })
+  it.each([true, false])('enforces same-symbol or no stacking when stack=%s', (stack) => {
+    const m = setup(makeDeck())
+    Object.assign(m.rules, { stack, mixed: false })
+    const a = card('draw_2'),
+      b = card('draw_2', 'green'),
+      wild = card('wild_draw_4', 'black')
+    m.seats[0].hand.push(a)
+    m.seats[1].hand.push(b, wild, card('4'))
+    step(m, { type: 'play', card: a.id })
+    expect(view(m, 'b').legal).toEqual(stack ? [b.id] : [])
+    expect(() => act(m, 'b', { type: 'play', card: wild.id, color: 'red' })).toThrow()
+    expect(() => act(m, 'b', { type: 'play', card: m.seats[1].hand.at(-1)!.id })).toThrow()
+    step(m, draw)
+    expect(m.debt).toBe(1)
+    step(m, draw)
+    expect(m.turn).toBe('a')
+  })
+  it.each([true, false])(
+    'defers a partial penalty while offline even without timers, auto=%s',
+    (auto) => {
+      const m = setup(makeDeck())
+      Object.assign(m.rules, { time: 0, stack: true, auto })
+      const a = card('wild_draw_4', 'black'),
+        b = card('draw_2')
+      m.seats[0].hand.push(a, b)
+      act(m, 'a', { type: 'play', card: a.id, color: 'red' }, 1000)
+      expect(m.deadline).toBe(31000)
+      act(m, 'b', draw, 8000)
+      expect(m.deadline).toBe(38000)
+      const seat = m.seats[1]
+      seat.online = false
+      seat.away = 9000
+      expect(due(m)).toBe(24000)
+      timeout(m, 24000)
+      expect(seat.hand).toHaveLength(2)
+      expect(view(m, 'a').seats[1].owed).toBe(3)
+      seat.online = true
+      step(m, { type: 'play', card: b.id })
+      expect(m.debt).toBe(5)
+      expect(view(m, 'b').legal).toEqual([])
+      for (let i = 0; i < 5; i++) step(m, draw)
+      expect(m.turn).toBe('a')
+      expect(seat.hand).toHaveLength(7)
+    },
+  )
+  it('normal timer passes without drawing, offline auto-draw stays optional', () => {
+    const m = setup(makeDeck())
+    m.deadline = 30000
+    timeout(m, 30000)
+    expect(m.seats[0].hand).toHaveLength(2)
+    m.seats[1].online = false
+    timeout(m, 35000)
+    expect(m.seats[1].hand).toHaveLength(2)
+    expect(m.turn).toBe('a')
+  })
+  it('matches numbers, colors and actions, rejects unrelated faces and invalid wild colors', () => {
+    const m = setup()
+    const hand = [
+      card('7'),
+      card('4', 'blue'),
+      card('3', 'blue'),
+      card('skip', 'green'),
+      card('wild', 'black'),
+    ]
+    m.seats[0].hand = hand
+    expect(view(m, 'a').legal).toEqual([hand[0].id, hand[1].id, hand[4].id])
+    m.discard = [card('skip')]
+    expect(view(m, 'a').legal).toEqual([hand[0].id, hand[3].id, hand[4].id])
+    expect(() => act(m, 'a', { type: 'play', card: hand[2].id })).toThrow()
+    expect(() => act(m, 'a', { type: 'play', card: hand[4].id })).toThrow()
+    step(m, { type: 'play', card: hand[4].id, color: 'green' })
+    expect(m.color).toBe('green')
+  })
+  it('reverses and skips in the new direction with four seats', () => {
+    const m = setup()
+    m.seats.push(seat('c'), seat('d'))
+    const reverse = card('reverse'),
+      skip = card('skip')
+    m.seats[0].hand.push(reverse)
+    m.seats[3].hand = [skip, card(), card()]
+    step(m, { type: 'play', card: reverse.id })
+    expect(m.turn).toBe('d')
+    expect(m.direction).toBe(-1)
+    step(m, { type: 'play', card: skip.id })
+    expect(m.turn).toBe('b')
+  })
+  it.each(['skip', 'reverse', 'wild_draw_4', 'draw_2', '4'])('wins immediately on final %s', (face) => {
+    const m = setup(makeDeck())
+    const c = card(face)
+    m.seats[0].hand = [c]
+    step(m, { type: 'play', card: c.id, color: 'blue' })
+    expect(m.winner).toBe('a')
+    expect(m.phase).toBe('over')
+    expect(m.debt).toBe(0)
+    expect(m.deadline).toBe(0)
+  })
+  it('preserves the configured missed-call cost', () => {
+    const m = setup(makeDeck())
+    m.rules.penalty = 3
+    const c = card('7')
+    m.seats[0].hand[0] = c
+    step(m, { type: 'play', card: c.id })
+    expect(m.seats[0].hand).toHaveLength(4)
+  })
+})
+
+it('counts expired passes toward an exhausted stalemate', () => {
+  const m = setup()
+  m.deadline = 30000
+  timeout(m, 30000)
+  timeout(m, 60000)
+  expect(m.winner).toBe('b')
+})
+it('deals across seats in deck order and respects fixed starting slots', () => {
+  const m = lobby(3)
+  m.rules.size = 3
+  const chosen = m.pile[0]
+  step(m, { type: 'add', card: chosen.id }, 'a')
+  const cards = m.pile.slice(-8).reverse()
+  step(m, { type: 'start' }, 'a')
+  expect(m.seats.map((s) => s.hand)).toEqual([
+    [chosen, cards[2], cards[5]],
+    [cards[0], cards[3], cards[6]],
+    [cards[1], cards[4], cards[7]],
+  ])
 })

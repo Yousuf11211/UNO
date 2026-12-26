@@ -125,9 +125,7 @@ footer,
 .control,
 .mini,
 .nameField,
-.turn,
-.tabs,
-.chip {
+.tabs {
   display: flex;
   align-items: center;
 }
@@ -267,11 +265,11 @@ nav {
 }
 h1 {
   position: absolute;
-  top: 59%;
+  top: 52%;
   left: 50%;
   translate: -50% 0;
   rotate: -5deg;
-  font-size: 20.1cqw;
+  font-size: 27cqw;
   line-height: 1;
   filter: drop-shadow(0 0.044em var(--ink)) drop-shadow(0 0.045em #8453ff)
     drop-shadow(0 0.035em var(--ink));
@@ -567,9 +565,7 @@ summary {
 }
 .example,
 .strip,
-.seats,
-.tags,
-.hand {
+.tags {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
@@ -653,74 +649,11 @@ summary {
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
-.person .avatar,
-.chip .avatar {
+.person .avatar {
   width: 42px;
 }
 .person small {
   flex-shrink: 0;
-}
-.celebration {
-  align-items: center;
-  text-align: center;
-}
-.celebration .avatar {
-  width: 124px;
-}
-.table {
-  width: min(100%, 960px);
-}
-.seats {
-  justify-content: center;
-}
-.chip {
-  gap: 8px;
-  border-radius: 30px;
-  border: 2px solid var(--ink);
-  padding: 5px 17px 5px 6px;
-  background: white;
-}
-.chip b,
-.chip small {
-  display: block;
-  font-size: 14px;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chip.active {
-  background: var(--gold);
-  box-shadow: 0 3px var(--ink);
-}
-.board {
-  border-radius: 40px;
-  background: radial-gradient(ellipse at 50% 40%, #8052ed, #5132ac);
-  color: white;
-  padding: 20px;
-  text-align: center;
-  box-shadow:
-    inset 0 0 0 5px #ffffff30,
-    0 4px var(--ink);
-  border: 3px solid var(--ink);
-  position: relative;
-}
-.turn,
-.piles,
-.colors > div {
-  justify-content: center;
-  font-weight: 750;
-  gap: 14px;
-  font-size: 20px;
-}
-.piles {
-  display: flex;
-  gap: clamp(40px, 6vw, 85px);
-  padding: 20px 0 10px;
-}
-.piles > *,
-.piles .face {
-  width: clamp(85px, 14vh, 132px);
 }
 .piles > button:enabled:hover {
   transform: translateY(-5px);
@@ -731,57 +664,6 @@ summary {
   aspect-ratio: 965/1507;
   object-fit: contain;
   filter: drop-shadow(0 3px 0 #231e434d);
-}
-.piles button .face {
-  filter: drop-shadow(0 3px white) drop-shadow(0 4px var(--ink));
-}
-.piles span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  justify-content: center;
-  margin-top: 14px;
-  text-transform: capitalize;
-  font-size: 16px;
-}
-.piles i {
-  border-radius: 50%;
-  height: 16px;
-  width: 16px;
-  border: 2px solid white;
-}
-.colors {
-  position: absolute;
-  inset: 0;
-  background: #251849ee;
-  border-radius: 35px;
-  display: grid;
-  place-content: center;
-  gap: 18px;
-}
-.colors > div {
-  display: flex;
-}
-.colors > div button {
-  width: 52px;
-  height: 52px;
-  border: 3px solid white;
-  border-radius: 50%;
-}
-.handTitle {
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.hand {
-  justify-content: center;
-  padding: 6px 0;
-}
-.hand button {
-  width: clamp(70px, 9vw, 106px);
-}
-.hand button:disabled {
-  opacity: 0.68;
 }
 .strip {
   flex-wrap: nowrap;
@@ -954,39 +836,6 @@ summary {
   .person {
     gap: 7px;
   }
-  .table {
-    gap: 12px;
-  }
-  .board {
-    padding: 15px 8px;
-  }
-  .chip {
-    padding: 3px 9px 3px 3px;
-    gap: 5px;
-  }
-  .chip .avatar {
-    width: 30px;
-  }
-  .chip b,
-  .chip small {
-    font-size: 11px;
-    max-width: 65px;
-  }
-  .seats {
-    gap: 5px;
-  }
-  .hand {
-    gap: 6px;
-  }
-  .hand button {
-    width: min(21vw, 90px);
-  }
-  .handTitle {
-    gap: 7px;
-  }
-  .handTitle h3 {
-    font-size: 15px;
-  }
   .tabs button {
     padding: 7px;
     font-size: 13px;
@@ -1017,47 +866,5 @@ summary {
   }
   .choose .avatar {
     width: 76px;
-  }
-}
-@media (min-width: 761px) and (max-height: 870px) {
-  .shell:has(.table) {
-    padding-block: 16px;
-  }
-  .center:has(.table) {
-    padding: 18px 0;
-  }
-  .table {
-    gap: 11px;
-  }
-  .board {
-    padding: 12px;
-  }
-  .hand button {
-    width: clamp(70px, 12vh, 102px);
-  }
-  .piles {
-    padding-top: 14px;
-  }
-  .piles > *,
-  .piles .face {
-    width: clamp(78px, 12vh, 108px);
-  }
-}
-@media (max-width: 760px) {
-  .piles > *,
-  .piles .face {
-    width: clamp(72px, 12svh, 103px);
-  }
-  .hand button {
-    width: min(20.5vw, 10svh, 88px);
-  }
-  .board {
-    padding-block: 12px;
-  }
-  .turn {
-    font-size: 17px;
-  }
-  .piles {
-    padding-top: 14px;
   }
 }

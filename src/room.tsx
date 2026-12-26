@@ -1,25 +1,20 @@
-import { useState, useEffect } from 'react'
-import { motion } from 'motion/react'
+import { useState } from 'react'
+import { Countdown } from './table'
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   Copy,
   Crown,
-  Clock3,
   Lock,
   Share2,
   SlidersHorizontal,
   X,
   Plus,
-  Trophy,
   Eye,
   EyeOff,
-  Coins,
   RotateCcw,
 } from 'lucide-react'
 import { Avatar, Face, label } from './art'
-import { colors, wild, type Card, type Rules, type View, type Action } from './game'
+import { colors, wild, type Card, type PublicRules as Rules, type View, type Action } from './game'
 
 export function Toggle({
   value,
@@ -70,20 +65,14 @@ export function RuleForm({
       >
         {options.map((n) => (
           <option key={n} value={n}>
-            {n ? n + suffix : 'Off'}
+            {n ? n + suffix : key === 'time' ? 'Unlimited' : 'Off'}
           </option>
         ))}
       </select>
     </label>
   )
-  const toggle = (key: 'private' | 'auto' | 'stack' | 'powers' | 'expanded', title: string) => (
-    <Toggle
-      value={rules[key]}
-      label={title}
-      onChange={(v) =>
-        set({ ...rules, [key]: v, ...(key === 'private' && !v ? { powers: false } : {}) })
-      }
-    />
+  const toggle = (key: 'private' | 'auto' | 'stack' | 'mixed' | 'expanded', title: string) => (
+    <Toggle value={rules[key]} label={title} onChange={(v) => set({ ...rules, [key]: v })} />
   )
   return (
     <form
@@ -117,17 +106,12 @@ export function RuleForm({
             : 'Anyone can find this room in Join Game.'}
         </small>
       </div>
-      {rules.private && (
-        <div>
-          {toggle('powers', 'Secret PIN powers')}
-          <small>One player can privately change cards and see hands.</small>
-        </div>
-      )}
       <details>
         <summary>House rules</summary>
         <div className="stack mt-3">
           {toggle('stack', 'Stack draw penalties')}
-          {toggle('auto', 'Auto-draw when offline')}
+          {rules.stack && toggle('mixed', 'Mix +2 and +4 when stacking')}
+          {toggle('auto', 'Auto-draw ordinary cards when offline')}
           {toggle('expanded', 'Expanded deck · all 75 designs')}
           {select('bonus', 'Match Token bonus draw', [0, 1, 2, 3], ' drawn')}
         </div>
@@ -143,8 +127,9 @@ export function Guide() {
   return (
     <div className="guide stack">
       <p>
-        <b>Empty your hand first.</b> Match the active color, number or action symbol. Tap the deck to
-        draw one and end your turn.
+        <b>Empty your hand first.</b> Match the active color, number or action symbol. Drag a card to the
+        discard pile. With a keyboard, press Enter to select and P to confirm. Tap the deck to draw one
+        and end your turn.
       </p>
       <div className="example">
         {['red_7', 'yellow_7', 'yellow_skip', 'black_wild'].map((f) => (
@@ -156,8 +141,14 @@ export function Guide() {
         turn in a two-player game. Wilds and all black cards let you choose a color.
       </p>
       <p>
-        <b>Draw penalties.</b> +2 and Wild +4 make the next player draw and skip. With stacking, respond
-        with either draw card to pass the total on, or draw it all.
+        <b>Draw penalties.</b> Tap DRAW once per card. The last draw ends your turn. If stacking is on,
+        play the same draw symbol to pass the total along. Mixed stacking allows either +2 or +4. Your
+        first draw commits you to the penalty.
+      </p>
+      <p>
+        <b>Time limits.</b> A timeout skips your turn. Unpaid cards carry over to your next turn and
+        cannot be stacked. Each draw resets the timer. With no turn timer, penalties still have a
+        30-second limit. Offline auto-draw applies only to ordinary turns.
       </p>
       <p>
         <b>Call “Last card!”</b> Toggle the call before playing your second-to-last card. Forgetting
@@ -171,10 +162,6 @@ export function Guide() {
         <b>Empty deck.</b> All discards except the top card are shuffled back in. Draw as many as are
         available. If nobody can play or draw for a full turn cycle, the smallest hand wins, with ties
         going to the earliest seat.
-      </p>
-      <p>
-        <b>Secret PIN powers.</b> In enabled private rooms, the key opens PIN entry. One player can
-        choose cards, preview draws and view opponents’ hands. Their identity stays private.
       </p>
     </div>
   )
@@ -230,7 +217,7 @@ export function Lobby({
           {typeof navigator.share === 'function' && (
             <button
               aria-label="Share invitation"
-              onClick={() => void navigator.share({ url, title: 'FlipRush' }).catch(() => {})}
+              onClick={() => void navigator.share({ url, title: 'UNO' }).catch(() => {})}
             >
               <Share2 />
             </button>
@@ -242,7 +229,7 @@ export function Lobby({
         {[
           r.size + ' cards',
           r.time ? r.time + ' sec' : 'No timer',
-          r.stack ? 'Stacking' : 'No stacking',
+          r.stack ? (r.mixed ? 'Mixed stacking' : 'Same-symbol stacking') : 'No stacking',
           r.expanded ? 'Expanded' : 'Classic',
           r.auto ? 'Auto-draw' : 'Standard timer',
           r.penalty ? 'Missed call +' + r.penalty : 'No penalty',
@@ -251,11 +238,6 @@ export function Lobby({
           <span key={t}>{t}</span>
         ))}
       </div>
-      {r.powers && (
-        <p className="warning">
-          Secret powers enabled · One player can privately change cards and see hands.
-        </p>
-      )}
       <h3>
         Players · {g.seats.length}/{r.max}
       </h3>
@@ -299,163 +281,21 @@ export function Lobby({
     </section>
   )
 }
-function Countdown({ deadline, clock }: { deadline: number; clock: number }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(id)
-  }, [])
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Clock3 size={17} />
-      {Math.max(0, Math.ceil((deadline - now - clock) / 1000))}s
-    </span>
-  )
-}
-export function Table({ game: g, send, clock, leave }: Props & { clock: number; leave: () => void }) {
-  const [declare, setDeclare] = useState(false),
-    [colorCard, choose] = useState<Card>()
-  const mine = g.turn === g.me,
-    me = g.seats.find((p) => p.id === g.me)!,
-    turn = g.seats.find((p) => p.id === g.turn),
-    winner = g.seats.find((p) => p.id === g.winner)
-  useEffect(() => {
-    choose(undefined)
-    setDeclare(false)
-  }, [g.turn, g.top.id, g.hand.length])
-  if (g.phase === 'over')
-    return (
-      <div className="panel box stack celebration">
-        <Trophy size={68} fill="#ffdb46" />
-        <Avatar index={winner!.avatar} />
-        <h2>{g.winner === g.me ? 'You win!' : winner?.name + ' wins!'}</h2>
-        <p>Round {g.round} complete</p>
-        {g.event.startsWith('Stalemate') && <p>{g.event}</p>}
-        {g.host === g.me ? (
-          <button className="btn primary" onClick={() => send({ type: 'rematch' })}>
-            <RotateCcw />
-            Rematch
-          </button>
-        ) : (
-          <p>Waiting for a rematch…</p>
-        )}
-        <button className="btn" onClick={leave}>
-          Leave game
-        </button>
-      </div>
-    )
-  return (
-    <section className="table stack">
-      <div className="seats">
-        {g.seats.map((p) => (
-          <div key={p.id} className={'chip ' + (p.id === g.turn ? 'active' : '')}>
-            <Avatar index={p.avatar} />
-            <div>
-              <b>{p.id === g.me ? 'You' : p.name}</b>
-              <small>
-                {p.count} cards{!p.online ? ' · offline' : ''}
-              </small>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="board">
-        <div className="turn" role="status">
-          {g.direction === 1 ? <ArrowRight /> : <ArrowLeft />}{' '}
-          {mine ? 'Your turn' : turn?.name + '’s turn'}{' '}
-          {g.deadline > 0 && <Countdown deadline={g.deadline} clock={clock} />}
-        </div>
-        <div className="piles">
-          <button disabled={!mine} onClick={() => send({ type: 'draw' })} aria-label="Draw card">
-            <img className="face" alt="" src="/back.svg" />
-            <span>{g.count ? 'Draw ' + (g.debt ? '+' + g.debt : '(' + g.count + ')') : 'Pass'}</span>
-          </button>
-          <div>
-            <motion.div
-              key={g.top.id}
-              initial={{ scale: 0.8, rotate: 14 }}
-              animate={{ scale: 1, rotate: 5 }}
-            >
-              <Face card={g.top} />
-            </motion.div>
-            <span>
-              <i style={{ background: g.color }} />
-              {g.color}
-            </span>
-          </div>
-        </div>
-        <p aria-live="polite">{g.event}</p>
-        {colorCard && (
-          <div className="colors">
-            <h3>Choose a color</h3>
-            <div>
-              {colors.map((c) => (
-                <button
-                  key={c}
-                  aria-label={c}
-                  style={{ background: c }}
-                  onClick={() => {
-                    send({ type: 'play', card: colorCard.id, color: c, declare })
-                    choose(undefined)
-                  }}
-                />
-              ))}
-            </div>
-            <button onClick={() => choose(undefined)}>Cancel</button>
-          </div>
-        )}
-      </div>
-      <div className="row handTitle">
-        <h3>Your hand · {me.count}</h3>
-        {g.rules.bonus > 0 && (
-          <button
-            className="mini"
-            disabled={!mine || !!g.debt || !me.tokens || !g.count}
-            onClick={() => send({ type: 'bonus' })}
-          >
-            <Coins size={18} />
-            {me.tokens} · Draw +{g.rules.bonus}
-          </button>
-        )}
-        {me.count === 2 && (
-          <button
-            className={'mini ' + (declare ? 'gold' : '')}
-            aria-pressed={declare}
-            onClick={() => setDeclare(!declare)}
-          >
-            {declare && <Check size={18} />}Last card!
-          </button>
-        )}
-      </div>
-      <div className="hand">
-        {g.hand.map((c) => (
-          <motion.button
-            key={c.id}
-            initial={{ y: 12 }}
-            animate={{ y: 0 }}
-            whileHover={g.legal.includes(c.id) ? { y: -10 } : undefined}
-            disabled={!g.legal.includes(c.id) || !!colorCard}
-            onClick={() => (wild(c) ? choose(c) : send({ type: 'play', card: c.id, declare }))}
-          >
-            <Face card={c} />
-          </motion.button>
-        ))}
-      </div>
-    </section>
-  )
-}
-export function Powers({ game: g, send }: Props) {
+export function Powers({ game: g, send, clock }: Props & { clock: number }) {
   const panel = g.panel!,
     lobby = g.phase === 'lobby',
-    cards = lobby ? panel.custom : g.hand
-  const [mode, setMode] = useState('add'),
-    [target, setTarget] = useState(''),
+    preparing = g.phase === 'preparing',
+    cards = lobby || preparing ? panel.custom : g.hand
+  const [mode, setMode] = useState(preparing ? 'replace' : 'add'),
+    [hue, setHue] = useState(''),
+    [target, setTarget] = useState(preparing ? cards[0]?.id : ''),
     [filter, setFilter] = useState('All'),
     [search, setSearch] = useState(''),
     [reveal, setReveal] = useState(false)
   const next = panel.available.find((c) => c.id === panel.next)
   const deck = panel.available.filter(
     (c, i, a) =>
+      (!hue || c.color === hue) &&
       a.findIndex((d) => d.color === c.color && c.face === d.face) === i &&
       (filter === 'All' ||
         (filter === 'Numbers'
@@ -476,7 +316,7 @@ export function Powers({ game: g, send }: Props) {
   return (
     <div className="stack private">
       <div className="row">
-        <button className="mini" onClick={() => send({ type: 'reset' })}>
+        <button className="mini" disabled={preparing} onClick={() => send({ type: 'reset' })}>
           <RotateCcw size={16} />
           Reset
         </button>
@@ -485,7 +325,12 @@ export function Powers({ game: g, send }: Props) {
           Lock panel
         </button>
       </div>
-      {lobby ? (
+      {preparing ? (
+        <div className="row">
+          <b>Starting hand · Select a slot, then its card</b>
+          <Countdown clock={clock} deadline={g.deadline} seconds={10} />
+        </div>
+      ) : lobby ? (
         <p>
           Starting hand · {cards.length}/{g.rules.size}. Empty slots fill randomly when the game starts.
           Tap a chosen card to return it.
@@ -499,7 +344,11 @@ export function Powers({ game: g, send }: Props) {
                 aria-pressed={mode === m}
                 onClick={() => {
                   setMode(m)
-                  setTarget('')
+                  setTarget(
+                    preparing
+                      ? cards[(cards.findIndex((c) => c.id === target) + 1) % cards.length].id
+                      : '',
+                  )
                 }}
               >
                 {m === 'next' ? 'Next draw' : m}
@@ -539,6 +388,18 @@ export function Powers({ game: g, send }: Props) {
       )}
       {(lobby || mode !== 'remove') && (
         <>
+          <div className="tabs hues">
+            {['', ...colors, 'black'].map((c) => (
+              <button
+                key={c}
+                aria-label={c || 'Any color'}
+                aria-pressed={hue === c}
+                onClick={() => setHue(c)}
+              >
+                {c ? <i style={{ background: c }} /> : 'Any'}
+              </button>
+            ))}
+          </div>
           <input
             className="field"
             type="search"
@@ -562,8 +423,12 @@ export function Powers({ game: g, send }: Props) {
                   selection ? !cards.some((c) => c.id === target) : lobby && cards.length >= g.rules.size
                 }
                 onClick={() => {
-                  send({ type: lobby ? 'add' : mode, card: c.id, target })
-                  setTarget('')
+                  send({ type: preparing ? 'prepare' : lobby ? 'add' : mode, card: c.id, target })
+                  setTarget(
+                    preparing
+                      ? cards[(cards.findIndex((c) => c.id === target) + 1) % cards.length].id
+                      : '',
+                  )
                 }}
               >
                 <Face card={c} />
@@ -573,7 +438,7 @@ export function Powers({ game: g, send }: Props) {
           </div>
         </>
       )}
-      {!lobby && (
+      {!lobby && !preparing && (
         <>
           <b>Upcoming cards · top first</b>
           {strip(panel.preview)}

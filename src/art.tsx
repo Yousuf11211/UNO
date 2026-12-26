@@ -5,12 +5,13 @@ import type { Card } from './game'
 const map = new Map(manifest.map((c) => [c.color + c.face, c.url]))
 export const label = (c: Card) =>
   c.color + ' ' + (c.face === 'draw_2' ? '+2' : c.face === 'wild_draw_4' ? 'wild +4' : c.face)
+export const faceUrl = (card: Card) => map.get(card.color + card.face)!
 export function Face({ card }: { card: Card }) {
-  return (
-    <img draggable={false} className="face" src={map.get(card.color + card.face)} alt={label(card)} />
-  )
+  return <img draggable={false} className="face" src={faceUrl(card)} alt={label(card)} />
 }
+const decoded = new Set<string>()
 export function preload() {
+  new Image().src = '/back.svg'
   for (const x of manifest.filter(
     (c) =>
       (c.face.startsWith('wild') && c.color === 'black') ||
@@ -18,19 +19,24 @@ export function preload() {
       c.face === 'reverse' ||
       c.face === 'draw_2',
   ))
-    new Image().src = x.url
+    if (!decoded.has(x.url)) {
+      decoded.add(x.url)
+      const image = new Image()
+      image.src = x.url
+      void image.decode().catch(() => decoded.delete(x.url))
+    }
 }
 export function Wordmark() {
   return (
-    <span className="wordmark" aria-label="FlipRush">
-      <span>FLIP</span>
-      <span>RUSH</span>
+    <span className="wordmark" aria-label="UNO">
+      <span>UN</span>
+      <span>O</span>
     </span>
   )
 }
 export function Hero() {
   return (
-    <div className="hero" aria-label="FlipRush">
+    <div className="hero" aria-label="UNO">
       <div className="art">
         <svg
           className="burst"

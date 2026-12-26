@@ -1,4 +1,4 @@
-# FlipRush
+# UNO
 
 A private multiplayer color-matching game for 2–8 friends. React, Motion, Tailwind CSS and Vite serve the interface. A Cloudflare Worker routes each six-digit room code to a SQLite-backed Durable Object that owns the match.
 
@@ -15,39 +15,29 @@ Open http://127.0.0.1:8787. To play as two people on one computer, use two diffe
 
 The first local start generates an ignored `.dev.vars` containing a random six-digit `CHEAT_PIN`. Read that file locally to use it or set your own value there. Restart Wrangler after changing it. Keep the PIN out of client environment variables, URLs, screenshots, Git and chat.
 
-## Deploy a room server
+## Cloudflare deployment
 
-Use a Cloudflare account with Workers enabled. Choose a unique Worker name in `wrangler.jsonc` if needed. Run these commands in order.
-
-```sh
-npx wrangler login
-npm run deploy
-npx wrangler secret put CHEAT_PIN
-```
-
-Enter exactly six digits at the Wrangler prompt. Standard games work without a secret. The PIN is global to this deployment and distinct from room codes. Change it with the same command. A change affects future unlocks. It does not revoke a seat already authorized in a room.
-
-Use the resulting HTTPS address on phones and desktops. Create a room there and share the invitation from its lobby. Localhost links work only on the local device. One deployment serves both static files and same-origin WebSockets. The initial migration provisions both Durable Object classes. No separate database or paid API is needed.
-
-SQLite-backed objects and hibernatable sockets are designed for light private use on Workers Free. Counts depend on traffic, connections, game length and persistence. Check [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before running larger events.
+See [the deployment guide](DEPLOYMENT.md) for free-tier limits, setup, secrets, checks and release commands. The local Worker and dry run do not publish the game.
 
 ## Play
 
 - Pick an avatar, type or roll a nickname and create a game. A private room is unlisted. Anyone with its code can join before play starts. Public lobbies also appear under Join Game.
 - The host can change settings and remove players in the lobby. Everyone else must be connected and ready. Editing rules clears readiness.
+- The deal proceeds face down in seat order. After the last arrival, a shared ten-second preparation period begins. At zero each player sees only their own hand. Bright cards are legal on your turn. Drag cards onto the discard pile. Taps only inspect. With a keyboard, select with Enter or Space, then press P to confirm. Use the grid control for large hands and scroll vertically along the edges. Sorting is local.
 - Match the active color, number or symbol. Black cards and wilds let you choose a color. Draw one to pass. Skip jumps a player. Reverse changes direction and acts like skip with two players.
-- Draw penalties normally apply immediately and skip the recipient. With stacking enabled, play another +2 or +4 to pass the total along or draw the debt.
-- Toggle **Last card!** before going from two cards to one. The default missed-call penalty is two cards. Play the last card to win. Rematches return to the lobby.
+- Each +2 or +4 passes a penalty to the next player. Stacking is off by default. Enable it to pass the total along with the same draw symbol in any color. Mixed stacking allows either symbol and defaults on for rooms with stacking. Tap **DRAW** once per card. The first tap commits you to the penalty, and the final draw ends your turn.
+- An expired turn passes without a draw. An unpaid penalty stays with that seat, combines with any new penalty on its next turn and must then be drawn without stacking. Each manual penalty draw resets the clock. Penalties have a 30-second limit in untimed rooms. Disconnected debtors get up to 15 seconds to reconnect before the turn passes.
+- Toggle **Last card!** before going from two cards to one. The default missed-call penalty is two cards. A missed call draws its configured penalty immediately. Playing your last card wins immediately, including a final action or stacked draw card. Play Again lets the host start another deal when everyone is online. Return to Lobby resets the round and keeps seats.
 - Match color and number for a Match Token. Hold up to two. Spend one for a bonus draw without yielding the turn. The host may disable tokens or configure a one-to-three-card draw.
 - The 112-card deck has two copies of each regular color’s numbers, +2, reverse and skip, plus four black wilds and four black wild +4s. Expanded mode adds all remaining artwork once.
 - When the last available draw is taken, the server shuffles older discards into the pile and retains the active discard and chosen color. A private reservation stays with its owner. Penalties stop at the number available. Empty draws pass. A full cycle of passes with no draw or legal move ends the round. Fewest cards wins, breaking ties in seat order.
-- With auto-draw enabled a disconnected player gets up to five seconds on their turn. Turning off both the timer and auto-draw means play waits for that player. A connected player inherits hosting after a 30-second host absence. Rooms expire after six hours without player activity.
+- Offline auto-draw applies only to ordinary turns. After five seconds offline the seat draws one and passes if the regular clock has not expired. With both settings off, ordinary turns wait for that player. A connected player inherits hosting after a 30-second host absence. Rooms expire after six hours without player activity.
 
 ## Private controls
 
-Enable **Secret PIN powers** in a private lobby. All guests see a warning. Use the key button in the header to enter the PIN. Five failures per client IP in a minute block further attempts until that window ends.
+New private rooms allow access when the server has a six-digit secret. Set the Worker variable `PRIVATE_CONTROLS` to `off` to disable it. Public rooms always reject access. In a private room activate the UNO emblem five times in four seconds by tapping, clicking or using the keyboard. The gesture settings are in `src/main.tsx`. Repeat the gesture to reopen. All privileges are checked on the server. Five failures per client IP in a minute block further attempts until that window ends.
 
-One seat can hold powers. Choose starting cards in the lobby and leave slots empty to fill randomly. In play, search the available pile by color, number or action. Add cards, return all but the last card, replace a selected card even off turn, or reserve a specific instance for your next draw. The preview shows the next five unreserved cards, top first. Reveal hands is optional.
+One seat can hold powers. Choose starting cards in the lobby and leave slots empty to fill randomly. During preparation, choose a slot and then its replacement. The next slot is selected automatically. In play, search the available pile by color, number or action. Add cards, return all but the last card, replace a selected card even off turn, or reserve a specific instance for your next draw. The preview shows the next five unreserved cards, top first. Reveal hands is optional.
 
 Closing hides the panel and retains the reservation. Reset cancels the reservation and clears unstarted selections. Lock also requires entering the PIN again. The seat stays reserved across refreshes and rematches. A scoped HttpOnly cookie recovers the seat. Clearing cookies or moving to another browser loses that credential.
 
@@ -57,14 +47,16 @@ Closing hides the panel and retains the reservation. Reset cancels the reservati
 npm test
 npx playwright install --with-deps chromium
 npm run test:e2e
+node scripts/check-persistence.mjs
 npx wrangler deploy --dry-run
 ```
 
-The browser suite builds the app, starts an isolated local Worker on port 8788 and uses independent Chromium contexts, including mobile emulation. GitHub Actions runs these checks on pushes and pull requests. The workflow does not publish the game.
+The browser suite builds the app, starts an isolated local Worker on port 8788 and uses independent Chromium contexts, including mobile emulation. Run it with the default single worker because the PIN lockout test shares the local IP with the other sessions. The optional persistence script restarts a second isolated local Worker over HTTPS. GitHub Actions runs the unit, browser and dry-run checks on pushes and pull requests. The workflow does not publish the game.
 
 ## Code and artwork
 
 - `src/game.ts` owns rules, transfers, turn handling and seat-specific projections. Each action mutates an isolated snapshot. The server persists a snapshot only on success.
+- `src/presentation.ts` schedules flights from the shared deal deadline and presents confirmed moves. Reconnecting clients resume the current deal or use the latest snapshot.
 - `worker/index.ts` handles room allocation, session cookies, WebSockets, alarms, public listings and PIN validation.
 - `src/cards.json` maps all 75 logical IDs to source files and public paths. `scripts/cards.mjs` accepts PNG, WebP and SVG names. Run `npm run assets -- --verify` to regenerate and compare PNG scanlines.
-- `Individual/` holds the supplied 965 × 1507 RGBA PNG originals. Delivery files retain resolution, channel depth, metadata and identical scanlines with lossless IDAT compression. No license file, blank templates or back was present in the supplied directory. No license is inferred for those assets. Confirm distribution rights before publishing. The original lightning back is in `public/back.svg`.
+- `Individual/` holds the supplied 965 × 1507 RGBA PNG originals. Delivery files retain resolution, channel depth, metadata and identical scanlines with lossless IDAT compression. No license file, blank templates or back was present in the supplied directory. No license is inferred for those assets. Confirm distribution rights before publishing. The UNO back and emblem are in `public/back.svg` and `public/uno.svg`.

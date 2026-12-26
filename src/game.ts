@@ -9,12 +9,14 @@ export type Rules = {
   time: number
   size: number
   stack: boolean
+  mixed: boolean
   auto: boolean
   powers: boolean
   penalty: number
   bonus: number
   expanded: boolean
 }
+export type PublicRules = Omit<Rules, 'powers'>
 export const defaults: Rules = {
   name: 'Game night',
   max: 4,
@@ -22,6 +24,7 @@ export const defaults: Rules = {
   time: 30,
   size: 7,
   stack: false,
+  mixed: true,
   auto: true,
   powers: false,
   penalty: 2,
@@ -37,19 +40,27 @@ export type Seat = {
   away: number
   hand: Card[]
   tokens: number
+  owed?: number
 }
 export type Match = {
   rules: Rules
   seats: Seat[]
   host: string
-  phase: 'lobby' | 'playing' | 'over'
+  phase: 'lobby' | 'dealing' | 'preparing' | 'playing' | 'over'
   pile: Card[]
   discard: Card[]
   color: Color
   direction: number
   turn: string
   debt: number
+  drawing: boolean
   winner: string
+  revision: number
+  turnNumber: number
+  turnBegan: number
+  startedAt: number
+  endedAt: number
+  recycled: number
   deadline: number
   event: string
   passes: number
@@ -65,7 +76,9 @@ export type Action = {
   color?: Color
   declare?: boolean
   target?: string
-  rules?: Rules
+  revision?: number
+  round?: number
+  rules?: PublicRules
   pin?: string
 }
 export function check(ok: unknown, message: string): asserts ok {
@@ -73,7 +86,7 @@ export function check(ok: unknown, message: string): asserts ok {
 }
 export function settings(value: unknown): Rules {
   check(value && typeof value === 'object', 'Missing settings')
-  const v = value as Rules
+  const v = { mixed: true, ...value } as Rules
   const r = { ...defaults }
   for (const key of Object.keys(r) as (keyof Rules)[]) {
     check(typeof v[key] === typeof r[key], 'Invalid room settings')
@@ -129,7 +142,14 @@ export function createMatch(rules: Rules): Match {
     direction: 1,
     turn: '',
     debt: 0,
+    drawing: false,
     winner: '',
+    revision: 0,
+    turnBegan: 0,
+    turnNumber: 0,
+    startedAt: 0,
+    endedAt: 0,
+    recycled: 0,
     deadline: 0,
     event: '',
     passes: 0,
@@ -149,7 +169,8 @@ function penalty(c: Card) {
   return c.face === 'draw_2' ? 2 : c.face === 'wild_draw_4' ? 4 : 0
 }
 export function playable(m: Match, c: Card) {
-  if (m.debt) return m.rules.stack && !!penalty(c)
+  if (m.debt)
+    return !m.drawing && m.rules.stack && !!penalty(c) && (m.rules.mixed || c.face === top(m).face)
   return wild(c) || c.color === m.color || c.face === top(m).face
 }
 function take(cards: Card[], id?: string) {
@@ -160,8 +181,10 @@ function take(cards: Card[], id?: string) {
 // A reserved card is not available for other seats. Keep it in place while
 // replenishing the public pile, and never recycle the active discard.
 export function replenish(m: Match) {
-  if (m.discard.length > 1 && !m.pile.some((card) => card.id !== m.next))
+  if (m.discard.length > 1 && !m.pile.some((card) => card.id !== m.next)) {
+    m.recycled++
     m.pile.unshift(...shuffle(m.discard.splice(0, m.discard.length - 1)))
+  }
 }
 // The selected draw stays in the pile but is reserved for one seat.
 function draw(m: Match, p: Seat, n: number) {
@@ -181,18 +204,44 @@ function draw(m: Match, p: Seat, n: number) {
   }
   return count
 }
+export const dealStep = 190
+// Leave a few frames for the final landing before the preparation clock starts.
+export const dealSettle = 80
+export const preparationMs = 10000
+export const penaltySeconds = 30
+function deadline(m: Match, now: number) {
+  const seconds = m.rules.time || (m.debt ? penaltySeconds : 0)
+  m.deadline = seconds ? now + seconds * 1000 : 0
+}
 export function timer(m: Match, now: number) {
-  const s = !current(m).online && m.rules.auto ? 5 : m.rules.time
-  m.deadline = s ? now + s * 1000 : 0
+  m.turnBegan = now
+  m.turnNumber++
+  deadline(m, now)
+}
+export function due(m: Match) {
+  const seat = current(m)
+  if (m.phase === 'playing' && seat && !seat.online && (m.rules.auto || m.debt)) {
+    return Math.min(m.deadline || Infinity, Math.max(m.turnBegan, seat.away) + (m.debt ? 15000 : 5000))
+  }
+  return m.deadline
 }
 function advance(m: Match, now: number, steps = 1) {
   const n = m.seats.length
   m.turn = m.seats[(m.seats.indexOf(current(m)) + m.direction * steps + n * 2) % n].id
+  const next = current(m)
+  m.drawing = !!next.owed
+  m.debt += next.owed || 0
+  next.owed = 0
   timer(m, now)
 }
-function finish(m: Match, p: Seat) {
+function finish(m: Match, p: Seat, now: number) {
+  m.endedAt = now
+  for (const seat of m.seats) seat.ready = false
   m.phase = 'over'
   m.winner = p.id
+  m.debt = 0
+  m.drawing = false
+  for (const seat of m.seats) seat.owed = 0
   m.deadline = 0
   m.event = p.name + ' wins!'
   m.next = ''
@@ -206,17 +255,26 @@ function start(m: Match, now: number) {
     m.seats.every((p) => p.id === m.host || p.ready),
     'Waiting for players to get ready',
   )
-  m.phase = 'playing'
+  m.phase = 'dealing'
+  m.deadline = now + 300 + dealSettle + dealStep * m.seats.length * m.rules.size
+  m.revision++
   const first = m.pile.find((c) => c.color !== 'black' && c.face.length === 1)!
   m.discard.push(take(m.pile, first.id))
   m.color = first.color as Color
-  for (const p of m.seats) {
-    if (p.id === m.owner) p.hand = m.custom.splice(0)
-    draw(m, p, m.rules.size - p.hand.length)
-  }
+  for (let i = 0; i < m.rules.size; i++)
+    for (const p of m.seats) {
+      if (p.id === m.owner && m.custom.length) p.hand.push(m.custom.shift()!)
+      else draw(m, p, 1)
+    }
+  m.event = 'Dealing'
+}
+function reveal(m: Match) {
+  m.startedAt = m.deadline
+  m.phase = 'playing'
+  m.revision++
   m.turn = m.seats[(m.round - 1) % m.seats.length].id
   m.event = 'Round ' + m.round + ' begins'
-  timer(m, now)
+  timer(m, m.startedAt)
 }
 export const canUse = (m: Match, id: string) =>
   !!id && m.rules.private && m.rules.powers && m.owner === id && !m.locked
@@ -241,7 +299,16 @@ function power(m: Match, p: Seat, a: Action) {
     m.custom.push(take(m.pile, a.card))
     return
   }
-  check(m.phase === 'playing', 'Round has ended')
+  if (a.type === 'prepare') {
+    check(m.phase === 'preparing', 'Preparation finished')
+    const index = p.hand.findIndex((c) => c.id === a.target)
+    check(index >= 0, 'Choose a starting card')
+    const replacement = take(m.pile, a.card)
+    m.pile.unshift(p.hand[index])
+    p.hand[index] = replacement
+    return
+  }
+  check(m.phase === 'playing', 'Round is not active')
   replenish(m)
   if (a.type === 'next') {
     check(a.card === undefined || m.pile.some((c) => c.id === a.card), 'Card unavailable')
@@ -262,19 +329,23 @@ function power(m: Match, p: Seat, a: Action) {
       )
     const card = take(m.pile, a.card)
     if (m.next === card.id) m.next = ''
-    if (a.type === 'replace') m.pile.unshift(take(p.hand, a.target))
-    p.hand.push(card)
+    if (a.type === 'replace') {
+      const index = p.hand.findIndex((c) => c.id === a.target)
+      m.pile.unshift(p.hand[index])
+      p.hand[index] = card
+    } else p.hand.push(card)
     replenish(m)
   }
   m.passes = 0
 }
 // Apply to a detached snapshot. The caller commits it only on success.
 export function rematch(m: Match) {
-  const seats = m.seats.map((s) => ({ ...s, hand: [], tokens: 0, ready: false }))
+  const seats = m.seats.map((s) => ({ ...s, hand: [], tokens: 0, owed: 0, ready: false }))
   Object.assign(m, createMatch(m.rules), {
     seats,
     host: m.host,
     round: m.round + 1,
+    revision: m.revision + 1,
     owner: m.owner,
     locked: m.locked,
   })
@@ -283,8 +354,21 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
   const p = m.seats.find((x) => x.id === id)
   check(p && p.online, 'Seat disconnected')
   const host = id === m.host
+  if (m.phase === 'over' && a.type === 'again') {
+    if (!host) {
+      p.ready = true
+      return
+    }
+    check(
+      m.seats.every((s) => s.online),
+      'Return to the lobby to remove offline players',
+    )
+    rematch(m)
+    for (const seat of m.seats) seat.ready = true
+    return start(m, now)
+  }
   if (a.type === 'rematch') {
-    check(host && m.phase === 'over', 'Host only after a game')
+    check(m.phase === 'over', 'Round is still active')
     return rematch(m)
   }
   if (m.phase === 'lobby') {
@@ -324,37 +408,24 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
       return
     }
   }
-  if (['add', 'remove', 'next', 'replace', 'reset', 'lock'].includes(a.type)) return power(m, p, a)
+  if (['add', 'remove', 'next', 'replace', 'reset', 'lock', 'prepare'].includes(a.type))
+    return power(m, p, a)
   check(m.phase === 'playing' && m.turn === id, 'Wait for your turn')
   if (a.type === 'bonus') {
     check(!m.debt && p.tokens > 0 && m.rules.bonus, 'No bonus available')
     check(draw(m, p, m.rules.bonus), 'Draw pile empty')
+    m.revision++
     p.tokens--
     m.passes = 0
     m.event = p.name + ' used a Match Token'
     return
   }
-  if (a.type === 'draw') {
-    const n = draw(m, p, m.debt || 1)
-    m.passes = n ? 0 : m.passes + 1
-    m.event = p.name + (n ? ' drew ' + n : ' passed')
-    m.debt = 0
-    if (
-      m.passes >= m.seats.length &&
-      !m.pile.length &&
-      !m.seats.some((s) => s.hand.some((c) => playable(m, c)))
-    ) {
-      finish(m, [...m.seats].sort((a, b) => a.hand.length - b.hand.length)[0])
-      m.event = 'Stalemate · fewest cards wins'
-      return
-    }
-    advance(m, now)
-    return
-  }
+  if (a.type === 'draw') return drawOne(m, p, now)
   check(a.type === 'play', 'Unknown action')
   const c = p.hand.find((c) => c.id === a.card)
   check(c && playable(m, c), 'That card cannot be played')
   if (wild(c)) check(a.color && colors.includes(a.color), 'Choose a color')
+  m.revision++
   take(p.hand, a.card)
   const earned =
     m.rules.bonus && c.face.length === 1 && c.face === top(m).face && c.color === m.color && p.tokens < 2
@@ -363,7 +434,7 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
   m.discard.push(c)
   m.passes = 0
   m.event = p.name + ' played ' + c.face.replaceAll('_', ' ') + (earned ? ' · +1 token' : '')
-  if (!p.hand.length) return finish(m, p)
+  if (!p.hand.length) return finish(m, p, now)
   if (p.hand.length === 1) {
     if (a.declare === true) m.event = p.name + ' called Last card!'
     else if (m.rules.penalty) m.event = p.name + ' forgot to call · drew ' + draw(m, p, m.rules.penalty)
@@ -371,42 +442,85 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
   if (c.face === 'reverse') m.direction *= -1
   m.debt += penalty(c)
   advance(m, now, c.face === 'skip' || (c.face === 'reverse' && m.seats.length === 2) ? 2 : 1)
-  if (m.debt && !m.rules.stack) {
-    const victim = current(m)
-    m.event = victim.name + ' drew ' + draw(m, victim, m.debt)
-    m.debt = 0
-    advance(m, now)
-  }
   replenish(m)
 }
+function drawOne(m: Match, p: Seat, now: number) {
+  m.revision++
+  const n = draw(m, p, 1)
+  m.passes = n ? 0 : m.passes + 1
+  m.event = p.name + (n ? ' drew ' + n : ' passed')
+  if (n && m.debt > 1 && m.pile.some((c) => c.id !== m.next || p.id === m.owner)) {
+    m.debt--
+    m.drawing = true
+    deadline(m, now)
+    return
+  }
+  // As with a bonus, an exhausted deck limits the penalty to the available cards.
+  m.debt = 0
+  m.drawing = false
+  endDrawTurn(m, now)
+}
+function endDrawTurn(m: Match, now: number) {
+  if (
+    m.passes >= m.seats.length &&
+    !m.pile.length &&
+    !m.seats.some((s) => s.hand.some((c) => playable(m, c)))
+  ) {
+    finish(m, [...m.seats].sort((a, b) => a.hand.length - b.hand.length)[0], now)
+    m.event = 'Stalemate · fewest cards wins'
+    return
+  }
+  advance(m, now)
+}
 export function timeout(m: Match, now: number) {
-  if (m.phase === 'playing' && m.deadline && now >= m.deadline) {
-    const seat = current(m),
-      online = seat.online
-    seat.online = true
-    act(m, seat.id, { type: 'draw' }, now)
-    seat.online = online
+  if (m.phase === 'dealing' && now >= m.deadline) {
+    m.phase = 'preparing'
+    m.deadline += preparationMs
+    m.revision++
+    m.event = 'Get ready'
+  }
+  if (m.phase === 'preparing' && now >= m.deadline) reveal(m)
+  if (m.phase === 'playing' && due(m) && now >= due(m)) {
+    const seat = current(m)
+    if (!m.debt && !seat.online && m.rules.auto && (!m.deadline || now < m.deadline))
+      return drawOne(m, seat, now)
+    // Expiry forfeits this turn. Unpaid cards follow the seat and can no longer be stacked.
+    seat.owed = m.debt
+    m.event = seat.name + (m.debt ? ' still owes ' + m.debt : ' timed out')
+    m.debt = 0
+    m.revision++
+    m.passes++
+    endDrawTurn(m, now)
   }
 }
 export function view(m: Match, id: string, open = false) {
   const me = m.seats.find((p) => p.id === id)!
   const access = canUse(m, id)
+  const { powers: _, ...rules } = m.rules
+  const preparing = m.phase === 'preparing'
   return {
     me: id,
-    rules: m.rules,
+    rules,
+    revision: m.revision,
+    turnNumber: m.turnNumber,
+    startedAt: m.startedAt,
+    endedAt: m.endedAt,
+    recycled: m.recycled,
     phase: m.phase,
     host: m.host,
     turn: m.turn,
     round: m.round,
     winner: m.winner,
-    deadline: m.deadline,
+    deadline: due(m),
     event: m.event,
     color: m.color,
     direction: m.direction,
     debt: m.debt,
+    drawing: m.drawing,
+    depth: Math.min(2, Math.max(0, m.discard.length - 1)),
     top: top(m),
     count: m.pile.length + m.custom.length,
-    seats: m.seats.map(({ id, name, avatar, ready, online, hand, tokens }) => ({
+    seats: m.seats.map(({ id, name, avatar, ready, online, hand, tokens, owed }) => ({
       id,
       name,
       avatar,
@@ -414,24 +528,27 @@ export function view(m: Match, id: string, open = false) {
       online,
       count: hand.length,
       tokens,
+      owed: owed || 0,
     })),
-    hand: me.hand,
+    hand: preparing || m.phase === 'dealing' ? [] : me.hand,
     legal:
       m.phase === 'playing' && m.turn === id
         ? me.hand.filter((c) => playable(m, c)).map((c) => c.id)
         : [],
     ...(access ? { access: true } : {}),
-    ...(access && open
+    ...(access && open && m.phase !== 'dealing'
       ? {
           panel: {
             available: [...m.pile].sort((a, b) => a.id.localeCompare(b.id)),
-            custom: m.custom,
+            custom: preparing ? me.hand : m.custom,
             next: m.next,
             preview: m.pile
               .filter((c) => c.id !== m.next)
               .slice(-5)
               .reverse(),
-            others: m.seats.filter((s) => s !== me).map((s) => ({ name: s.name, hand: s.hand })),
+            others: preparing
+              ? []
+              : m.seats.filter((s) => s !== me).map((s) => ({ name: s.name, hand: s.hand })),
           },
         }
       : {}),

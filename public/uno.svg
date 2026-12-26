@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UNO">
+  <rect x="7" y="8" width="39" height="51" rx="8" fill="#ffdf3c" stroke="#201939" stroke-width="4" transform="rotate(-13 25 34)"/>
+  <g transform="rotate(9 39 31)">
+    <rect x="17" y="4" width="41" height="53" rx="8" fill="#7644f4" stroke="#201939" stroke-width="4"/>
+    <path d="M24 14H33V34Q33 40 38 40Q43 40 43 34V14H52V34Q52 48 38 48Q24 48 24 34Z" fill="white"/>
+    <path fill="#ffdf3c" d="M49 41Q49 47 55 47Q49 47 49 53Q49 47 43 47Q49 47 49 41"/>
+  </g>
+</svg>

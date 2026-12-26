@@ -12,8 +12,7 @@ async function create(page: Page, powers = true) {
   await page.goto('/')
   await page.getByPlaceholder('Enter your nickname').fill('Harper')
   await click(page, 'Create Game')
-  if (powers) await page.getByRole('switch', { name: 'Secret PIN powers' }).click()
-  else await page.getByRole('switch', { name: 'Private room' }).click()
+  if (!powers) await page.getByRole('switch', { name: 'Private room' }).click()
   await page.getByLabel('Turn timer').selectOption('0')
   await page.getByLabel('Max players').selectOption('2')
   await click(page, 'Create Room')
@@ -26,10 +25,22 @@ async function join(page: Page, invite: string) {
   await page.getByRole('dialog').getByPlaceholder('Enter your nickname').fill('River')
   await page.getByRole('dialog').getByRole('button', { name: 'Join Game' }).click()
 }
+async function gesture(p: Page) {
+  await p.locator('.lobby,.arena').first().waitFor()
+  const logo = button(p, 'UNO emblem')
+  for (let i = 0; i < 5; i++) await logo.click()
+}
+async function reveal(page: Page) {
+  await expect(page.locator('.arena')).toHaveAttribute('data-phase', 'playing', { timeout: 19000 })
+}
+async function drop(page: Page) {
+  const card = page.locator('.handCard').first()
+  await card.dragTo(page.locator('.discard'), { steps: 12 })
+}
 async function unlock(p: Page, pin = secret()) {
-  await click(p, 'Private controls')
-  await p.getByLabel('Secret PIN').fill(pin)
-  await click(p, 'Unlock')
+  await gesture(p)
+  await p.locator('input[name=pin]').fill(pin)
+  await click(p, 'Continue')
 }
 function observe(page: Page) {
   const states: View[] = []
@@ -61,45 +72,52 @@ test('private room, PIN ownership, reconnect, power actions, win and rematch', a
   await join(visitor, invite)
   await expect(visitor.getByRole('alert')).toContainText('Room is full')
   await unlock(guest)
-  await expect(guest.getByText('Power panel')).toBeVisible()
+  await expect(guest.getByRole('heading', { name: 'Private Controls' })).toBeVisible()
+  await guest.locator('.picker button').first().click()
+  await expect(guest.locator('.strip img')).toHaveCount(1)
+  await click(guest, 'Reset')
+  await expect(guest.locator('.strip img')).toHaveCount(0)
   await guest.getByLabel('Search cards').fill('wild +4')
   await guest.locator('.picker button').first().click()
   await expect(guest.locator('.strip img')).toHaveCount(1)
   await click(guest, 'Close')
   await unlock(host)
-  await expect(host.getByRole('alert')).toContainText('already claimed')
+  await expect(host.getByRole('alert')).toContainText('Access unavailable')
   await click(host, 'Close')
   await guest.reload()
-  await click(guest, 'Private controls')
+  await gesture(guest)
   await expect(guest.locator('.strip img')).toHaveCount(1)
   await click(guest, 'Close')
   await click(guest, 'Ready up')
   await click(host, 'Start Game')
+  await reveal(host)
   await expect(guest.locator('.hand img')).toHaveCount(7)
   await expect(guest.locator('.hand img').first()).toHaveAttribute('alt', 'black wild +4')
+
   await join(visitor, invite)
   await expect(visitor.getByRole('alert')).toContainText('already started')
-  await click(guest, 'Private controls')
+  await gesture(guest)
   await click(guest, 'replace')
   await guest.locator('.strip button').nth(1).click()
   const replacement = await guest.locator('.picker img').first().getAttribute('alt')
   await guest.locator('.picker button').first().click()
-  await expect(guest.locator('.strip button').last().locator('img')).toHaveAttribute('alt', replacement!)
+  await expect(guest.locator('.strip button').nth(1).locator('img')).toHaveAttribute('alt', replacement!)
   await expect(guest.locator('.hand img')).toHaveCount(7)
   await click(guest, 'add')
   await guest.locator('.picker button').first().click()
-  await expect(host.locator('.chip').last()).toContainText('8 cards')
+  await expect(host.locator('.opponents .seat').last()).toContainText('8 cards')
   await click(guest, 'Next draw')
-  await guest.getByLabel('Search cards').fill('red 5')
+  const next = await guest.locator('.picker img').first().getAttribute('alt')
+  await guest.getByLabel('Search cards').fill(next!)
   await guest.locator('.picker button').first().click()
-  await expect(guest.getByText('Next draw · red 5')).toBeVisible()
+  await expect(guest.getByText('Next draw · ' + next)).toBeVisible()
   await click(guest, 'Reveal hands')
   await expect(guest.locator('.private .strip').last().locator('img')).toHaveCount(7)
   await click(guest, 'Close')
   await click(host, 'Draw card')
   await click(guest, 'Draw card')
-  await expect(guest.locator('.hand img').last()).toHaveAttribute('alt', 'red 5')
-  await click(guest, 'Private controls')
+  await expect(guest.locator('.hand img').last()).toHaveAttribute('alt', next!)
+  await gesture(guest)
   await click(guest, 'remove')
   for (let n = 9; n > 1; n--) {
     await guest.locator('.strip button').last().click()
@@ -108,10 +126,11 @@ test('private room, PIN ownership, reconnect, power actions, win and rematch', a
   await click(guest, 'Lock panel')
   await expect(guest.locator('dialog')).toHaveCount(0)
   await click(host, 'Draw card')
-  await guest.locator('.hand button').first().click()
+  await drop(guest)
   await click(guest, 'blue')
-  await expect(guest.getByText('You win!')).toBeVisible()
-  await click(host, 'Rematch')
+  await expect(guest.getByText('YOU WIN!')).toBeVisible()
+  await click(guest, 'Dismiss celebration')
+  await click(host, 'Return to Lobby')
   await expect(guest.locator('.lobby')).toBeVisible()
   expect(privateStates.some((s) => s.panel?.others.some((p) => p.hand.length))).toBeTruthy()
   expect(received.length).toBeGreaterThan(10)
@@ -161,19 +180,28 @@ test('server recycles, preserves active discard and passes on real empty draws',
   await click(host, 'Close')
   await click(guest, 'Ready up')
   await click(host, 'Start Game')
-  await host.locator('.hand button').first().click()
+  await reveal(host)
+
+  await drop(host)
   await click(host, 'green')
   await expect(guest.locator('.piles span').last()).toContainText('green')
+  await expect(guest.locator('.discard img')).toHaveAttribute('alt', 'black wild')
   const active = guests.at(-1)!.top
+  const anchor = await guest.locator('.discard').boundingBox()
   const draw = async (p: Page) => {
+    await p.waitForFunction(() => document.querySelector('.drawStack:enabled'))
     await button(p, 'Draw card').click()
   }
   for (let i = 0; i < 97; i++) await draw(i % 2 ? host : guest)
   await expect(host.locator('.piles span').first()).toContainText('Draw (1)')
+  await expect(host.locator('.underCard')).toHaveCount(0)
+  expect(hosts.at(-1)!.recycled).toBe(1)
+  expect(await guest.locator('.discard').boundingBox()).toEqual(anchor)
+  await expect(guest.locator('.discard .topCard img')).toHaveAttribute('alt', 'black wild')
   await draw(host)
   await expect(guest.locator('.piles span').first()).toHaveText('Pass')
   await draw(guest)
-  await expect(host.locator('.board p')).toContainText('passed')
+  await expect(host.locator('.eventLine')).toContainText('passed')
   const a = hosts.at(-1)!,
     b = guests.at(-1)!
   expect(a.top).toEqual(active)
@@ -190,11 +218,12 @@ test('auto-draw for disconnected player and recover existing seat', async ({ pag
   await join(guest, invite)
   await click(guest, 'Ready up')
   await click(host, 'Start Game')
+  await reveal(host)
   await click(host, 'Draw card')
-  await expect(guest.locator('.turn')).toContainText('Your turn')
+  await expect(guest.locator('.turn')).toContainText('YOUR TURN')
   await guest.goto('about:blank')
-  await expect(host.locator('.chip').last()).toContainText('offline')
-  await expect(host.locator('.turn')).toContainText('Your turn', { timeout: 10000 })
+  await expect(host.locator('.opponents .seat').last()).toContainText('offline')
+  await expect(host.locator('.turn')).toContainText('YOUR TURN', { timeout: 10000 })
   await join(guest, invite)
   await expect(guest.locator('.hand button')).toHaveCount(8)
   await guest.close()
@@ -202,10 +231,55 @@ test('auto-draw for disconnected player and recover existing seat', async ({ pag
 test('reject incorrect PINs and enforce durable attempt window', async ({ page }) => {
   await create(page)
   const wrong = String((Number(secret()) + 1) % 1000000).padStart(6, '0')
-  await click(page, 'Private controls')
+  const mark = button(page, 'UNO emblem')
+  for (let i = 0; i < 4; i++) await mark.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.waitForTimeout(4050)
+  await mark.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (let i = 0; i < 4; i++) await mark.press('Enter')
   for (let i = 0; i <= 5; i++) {
-    await page.getByLabel('Secret PIN').fill(wrong)
-    await click(page, 'Unlock')
-    await expect(page.getByRole('alert')).toContainText(i === 5 ? 'Too many attempts' : 'Incorrect PIN')
+    await page.locator('input[name=pin]').fill(wrong)
+    await click(page, 'Continue')
+    await expect(page.getByRole('alert')).toContainText(
+      i === 5 ? 'Too many attempts' : 'Invalid access code',
+    )
   }
+})
+
+test('production shell, cache policies, invitation route and room options', async ({
+  page,
+  request,
+}) => {
+  const response = await page.goto('/?join=123456')
+  expect(response?.status()).toBe(200)
+  await expect(page).toHaveTitle(/UNO/)
+  await expect(page.getByPlaceholder('000000')).toHaveValue('123456')
+  const script = await page.locator('script[type=module]').getAttribute('src')
+  for (const [url, pattern] of [
+    [script!, /immutable/],
+    ['/cards/red_7.png', /max-age=604800/],
+    ['/back.svg', /no-cache/],
+    ['/uno.svg', /no-cache/],
+    ['/api/public', /no-store/],
+  ] as const) {
+    const result = await request.get(url)
+    expect(result.status()).toBe(200)
+    expect(result.headers()['cache-control']).toMatch(pattern)
+  }
+  expect(await (await request.get('/api/health')).json()).toEqual({ ok: true })
+  await click(page, 'Close')
+  await page.getByPlaceholder('Enter your nickname').fill('Harper')
+  await click(page, 'Create Game')
+  await page.getByText('House rules').click()
+  await page.getByRole('switch', { name: 'Stack draw penalties' }).click()
+  await page.getByRole('switch', { name: 'Mix +2 and +4 when stacking' }).click()
+  await click(page, 'Create Room')
+  await expect(page.locator('.tags')).toContainText('Same-symbol stacking')
+  const link = await page.getByLabel('Invitation link', { exact: true }).inputValue()
+  expect(link).toBe(new URL(page.url()).origin + '/?join=' + page.url().slice(-6))
+  const seat = (await page.context().cookies()).find((c) => c.name === 'seat')!
+  expect(seat.httpOnly).toBe(true)
+  expect(seat.sameSite).toBe('Strict')
+  expect(seat.path).toBe('/api/room/' + link.slice(-6))
 })

@@ -6,6 +6,9 @@ import {
   createMatch,
   settings,
   timeout,
+  shuffle,
+  due,
+  penaltySeconds,
   rematch,
   view,
   type Match,
@@ -16,6 +19,7 @@ interface Env {
   ROOMS: DurableObjectNamespace<Room>
   HUB: DurableObjectNamespace<Hub>
   CHEAT_PIN?: string
+  PRIVATE_CONTROLS?: string
 }
 type Listing = { code: string; name: string; count: number; max: number; expires: number }
 type Data = { m: Match; code: string; keys: Record<string, string>; expires: number; listed: boolean }
@@ -31,7 +35,7 @@ export default {
     const url = new URL(req.url)
     if (url.pathname === '/api/health') return Response.json({ ok: true })
     if (url.pathname === '/api/public' && req.method === 'GET')
-      return Response.json(await directory(env).list())
+      return Response.json(await directory(env).list(), { headers: { 'Cache-Control': 'no-store' } })
     if (req.headers.get('Origin') !== url.origin) return error('Invalid origin', 403)
     const code = url.pathname.match(/^\/api\/room\/(\d{6})$/)?.[1]
     const create = url.pathname === '/api/create'
@@ -91,7 +95,7 @@ export class Hub extends DurableObject<Env> {
       limit.n++
       await this.ctx.storage.put('limit', limit)
       await this.ctx.storage.setAlarm(limit.until)
-      return 'Incorrect PIN'
+      return 'Invalid access code'
     }
     return ''
   }
@@ -111,7 +115,29 @@ export class Room extends DurableObject<Env> {
       .exec<{ data: string | null }>('SELECT data FROM room WHERE id=1')
       .toArray()[0]
     if (!row) return undefined
-    return row.data ? (JSON.parse(row.data) as Data) : null
+    if (!row.data) return null
+    const d = JSON.parse(row.data) as Data
+    // Existing SQLite rooms can survive upgrades in the middle of a round.
+    d.m.revision ??= 0
+    d.m.turnNumber ??= 0
+    d.m.turnBegan ??= Date.now()
+    d.m.startedAt ??= 0
+    d.m.endedAt ??= 0
+    d.m.recycled ??= 0
+    d.m.rules.mixed ??= true
+    d.m.drawing ??= false
+    if (d.m.debt && !d.m.deadline && d.m.phase === 'playing')
+      d.m.deadline = d.m.turnBegan + penaltySeconds * 1000
+    if (d.m.rules.powers && !this.enabled()) {
+      d.m.rules.powers = false
+      d.m.owner = ''
+      d.m.next = ''
+      if (d.m.custom.length) {
+        d.m.pile.push(...d.m.custom.splice(0))
+        shuffle(d.m.pile)
+      }
+    }
+    return d
   }
   save(d: Data, refresh = true, listing = false) {
     const { m, code } = d
@@ -131,7 +157,13 @@ export class Room extends DurableObject<Env> {
     const absent = m.seats.find((p) => p.id === m.host && !p.online)
     const transfer = absent && m.seats.some((p) => p.online) ? absent.away + 30000 : Infinity
     void this.ctx.storage.setAlarm(
-      Math.min(d.expires, transfer, m.seats.some((p) => p.online) && m.deadline ? m.deadline : Infinity),
+      Math.min(
+        d.expires,
+        transfer,
+        (m.phase === 'dealing' || m.phase === 'preparing' || m.seats.some((p) => p.online)) && due(m)
+          ? due(m)
+          : Infinity,
+      ),
     )
   }
   publish(d: Data, only?: WebSocket) {
@@ -141,13 +173,22 @@ export class Room extends DurableObject<Env> {
         if (ws.readyState === 1) ws.close(4003, 'Removed from room')
         continue
       }
-      if (s.open && (!canUse(d.m, s.id) || d.m.phase === 'over')) {
+      if (s.open && (!canUse(d.m, s.id) || d.m.phase === 'over' || d.m.phase === 'dealing')) {
         s.open = false
         ws.serializeAttachment(s)
       }
       if (ws.readyState === 1)
         ws.send(JSON.stringify({ state: view(d.m, s.id, s.open), now: Date.now() }))
     }
+  }
+  enabled() {
+    return this.env.PRIVATE_CONTROLS !== 'off' && /^\d{6}$/.test(this.env.CHEAT_PIN ?? '')
+  }
+  roomSettings(input: unknown, previous?: Match['rules']) {
+    check(input && typeof input === 'object', 'Invalid room settings')
+    const r = input as Record<string, unknown>
+    const enabled = this.enabled()
+    return settings({ ...r, powers: !!r.private && enabled && (!previous?.private || previous.powers) })
   }
   async fetch(req: Request) {
     const code = new URL(req.url).pathname.split('/').pop()!
@@ -159,11 +200,7 @@ export class Room extends DurableObject<Env> {
       if (!isSocket) check(body, 'Invalid request')
       if (create) {
         if (d) return error('In use', 409)
-        const rules = settings(body!.rules)
-        check(
-          !rules.powers || /^\d{6}$/.test(this.env.CHEAT_PIN ?? ''),
-          'The server needs a six-digit CHEAT_PIN secret to enable powers.',
-        )
+        const rules = this.roomSettings(body!.rules)
         d = { m: createMatch(rules), code, keys: {}, expires: Date.now() + ttl, listed: false }
       }
       if (d === undefined) return error('Room does not exist', 404)
@@ -179,10 +216,9 @@ export class Room extends DurableObject<Env> {
         const ws = pair[1]
         this.ctx.acceptWebSocket(ws, [id])
         ws.serializeAttachment({ id, ip: ipOf(req), open: false, window: 0, messages: 0 })
+        timeout(m, Date.now())
         seat.online = true
         seat.away = 0
-        if (m.turn === id && !m.rules.time) m.deadline = 0
-        timeout(m, Date.now())
         this.save(d, true, true)
         this.publish(d)
         return new Response(null, { status: 101, webSocket: pair[0] })
@@ -254,16 +290,21 @@ export class Room extends DurableObject<Env> {
       let d = this.read()
       check(d && d.keys[s.id] && ws.readyState === 1 && d.expires > Date.now(), 'Room or seat expired')
       if (a.type === 'unlock') {
-        check(d.m.rules.private && d.m.rules.powers, 'Powers disabled')
+        check(d.m.rules.private && d.m.rules.powers && d.m.phase !== 'dealing', 'Access denied')
         const msg = await this.env.HUB.getByName('pin:' + s.ip).verify(a.pin ?? '')
         check(!msg, msg)
         // Reload after RPC so concurrent attempts cannot both claim the seat.
         d = this.read()
         check(
-          d && d.keys[s.id] && d.m.rules.private && d.m.rules.powers && ws.readyState === 1,
+          d &&
+            d.keys[s.id] &&
+            d.m.rules.private &&
+            d.m.rules.powers &&
+            d.m.phase !== 'dealing' &&
+            ws.readyState === 1,
           'Access denied',
         )
-        check(!d.m.owner || d.m.owner === s.id, 'Power seat already claimed')
+        check(!d.m.owner || d.m.owner === s.id, 'Access unavailable')
         d.m.owner = s.id
         d.m.locked = false
         s.open = true
@@ -282,15 +323,17 @@ export class Room extends DurableObject<Env> {
         return
       }
       const now = Date.now()
-      if (m.deadline && now >= m.deadline) {
+      if (due(m) && now >= due(m)) {
         timeout(m, now)
         this.save(d, false)
         this.publish(d)
         return
       }
-      if (a.type === 'settings' && a.rules?.powers)
-        check(/^\d{6}$/.test(this.env.CHEAT_PIN ?? ''), 'CHEAT_PIN has not been configured')
-      if (a.type === 'leave' && m.phase !== 'playing') {
+      if (a.type === 'settings') a.rules = this.roomSettings(a.rules, m.rules)
+      if (['play', 'draw', 'bonus', 'prepare'].includes(a.type)) {
+        check(a.round === m.round && a.revision === m.revision, 'The table has changed. Try again.')
+      }
+      if (a.type === 'leave' && (m.phase === 'lobby' || m.phase === 'over')) {
         m.seats = m.seats.filter((p) => p.id !== s.id)
         if (m.host === s.id) m.host = m.seats.find((p) => p.online)?.id ?? m.seats[0]?.id ?? ''
         if (m.owner === s.id) {
@@ -304,7 +347,7 @@ export class Room extends DurableObject<Env> {
       for (const id of Object.keys(d.keys)) if (!m.seats.some((p) => p.id === id)) delete d.keys[id]
       this.save(d, !!m.seats.length, true)
       const privateOnly =
-        ['reset', 'replace', 'lock'].includes(a.type) ||
+        ['reset', 'replace', 'lock', 'prepare'].includes(a.type) ||
         (['add', 'remove'].includes(a.type) && m.phase === 'lobby')
       this.publish(d, privateOnly ? ws : undefined)
     } catch (e) {
@@ -321,8 +364,6 @@ export class Room extends DurableObject<Env> {
     p.online = false
     p.away = Date.now()
     p.ready = false
-    if (d.m.turn === p.id && d.m.rules.auto && d.m.phase === 'playing')
-      d.m.deadline = Math.min(d.m.deadline || Infinity, Date.now() + 5000)
     this.save(d, false, true)
     this.publish(d)
   }
@@ -344,7 +385,7 @@ export class Room extends DurableObject<Env> {
     const host = m.seats.find((p) => p.id === m.host)
     const online = m.seats.find((p) => p.online)
     if (host && !host.online && now - host.away >= 30000 && online) m.host = online.id
-    if (online) timeout(m, now)
+    if (online || m.phase === 'dealing' || m.phase === 'preparing') timeout(m, now)
     this.save(d, false)
     this.publish(d)
   }
