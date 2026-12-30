@@ -13,7 +13,8 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react'
-import { Avatar, Face, label } from './art'
+import { Face, label } from './art'
+import { PlayerAvatar } from './room-chat'
 import { colors, wild, type Card, type PublicRules as Rules, type View, type Action } from './game'
 
 export function Toggle({
@@ -71,9 +72,10 @@ export function RuleForm({
       </select>
     </label>
   )
-  const toggle = (key: 'private' | 'auto' | 'stack' | 'mixed' | 'expanded', title: string) => (
-    <Toggle value={rules[key]} label={title} onChange={(v) => set({ ...rules, [key]: v })} />
-  )
+  const toggle = (
+    key: 'private' | 'auto' | 'stack' | 'mixed' | 'expanded' | 'finalStack' | 'unoGrace' | 'chatBubbles',
+    title: string,
+  ) => <Toggle value={rules[key]} label={title} onChange={(v) => set({ ...rules, [key]: v })} />
   return (
     <form
       className="stack"
@@ -111,6 +113,9 @@ export function RuleForm({
         <div className="stack mt-3">
           {toggle('stack', 'Stack draw penalties')}
           {rules.stack && toggle('mixed', 'Mix +2 and +4 when stacking')}
+          {rules.stack && toggle('finalStack', 'Allow stacking on a final +2 or +4')}
+          {!!rules.penalty && toggle('unoGrace', 'Give players 3 seconds to call UNO')}
+          {toggle('chatBubbles', 'Show chat bubbles above avatars')}
           {toggle('auto', 'Auto-draw ordinary cards when offline')}
           {toggle('expanded', 'Expanded deck · all 75 designs')}
           {select('bonus', 'Match Token bonus draw', [0, 1, 2, 3], ' drawn')}
@@ -143,7 +148,12 @@ export function Guide() {
       <p>
         <b>Draw penalties.</b> Tap DRAW once per card. The last draw ends your turn. If stacking is on,
         play the same draw symbol to pass the total along. Mixed stacking allows either +2 or +4. Your
-        first draw commits you to the penalty.
+        first draw commits you to the penalty. By default, stack +2 on +2 and +4 on +4.
+      </p>
+      <p>
+        <b>Last card.</b> With final-card stacking on, a last +2 or +4 keeps the round open. If the stack
+        comes back to you, draw the total. Once the penalty is paid, the first player who still has no
+        cards wins. A timeout automatically draws the remaining final penalty.
       </p>
       <p>
         <b>Time limits.</b> A timeout skips your turn. Unpaid cards carry over to your next turn and
@@ -151,9 +161,9 @@ export function Guide() {
         30-second limit. Offline auto-draw applies only to ordinary turns.
       </p>
       <p>
-        <b>Call UNO</b> when your play leaves you with one card. If an opponent taps
-        <b> Forgot to say UNO</b> first, you draw the missed-call penalty (two by default). The chance
-        ends on the next play, draw or timeout.
+        <b>Call UNO</b> when you have one card left. By default, you get three seconds before anyone can
+        tap <b>Forgot to say UNO</b>. You can still call after that until someone catches you. A catch
+        costs two cards by default. The next play, draw or timeout closes the chance.
       </p>
       <p>
         <b>Match Tokens.</b> Match both color and number to earn a token. Hold up to two. Spend one to
@@ -231,6 +241,8 @@ export function Lobby({
           r.size + ' cards',
           r.time ? r.time + ' sec' : 'No timer',
           r.stack ? (r.mixed ? 'Mixed stacking' : 'Same-symbol stacking') : 'No stacking',
+          ...(r.stack && r.finalStack ? ['Final-card stacking'] : []),
+          ...(r.penalty && r.unoGrace ? ['3 sec UNO protection'] : []),
           r.expanded ? 'Expanded' : 'Classic',
           r.auto ? 'Auto-draw' : 'Standard timer',
           r.penalty ? 'Missed call +' + r.penalty : 'No penalty',
@@ -245,7 +257,7 @@ export function Lobby({
       <div>
         {g.seats.map((p) => (
           <div key={p.id} className="row person">
-            <Avatar index={p.avatar} />
+            <PlayerAvatar player={p} />
             <b className="grow truncate">
               {p.name}
               {p.id === g.me ? ' (you)' : ''}

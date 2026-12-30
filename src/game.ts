@@ -10,6 +10,9 @@ export type Rules = {
   size: number
   stack: boolean
   mixed: boolean
+  finalStack: boolean
+  unoGrace: boolean
+  chatBubbles: boolean
   auto: boolean
   powers: boolean
   penalty: number
@@ -23,8 +26,11 @@ export const defaults: Rules = {
   private: true,
   time: 30,
   size: 7,
-  stack: false,
-  mixed: true,
+  stack: true,
+  mixed: false,
+  finalStack: true,
+  unoGrace: true,
+  chatBubbles: true,
   auto: true,
   powers: false,
   penalty: 2,
@@ -57,6 +63,7 @@ export type Match = {
   debt: number
   drawing: boolean
   winner: string
+  finishers: string[]
   revision: number
   turnNumber: number
   turnBegan: number
@@ -87,7 +94,8 @@ export function check(ok: unknown, message: string): asserts ok {
 }
 export function settings(value: unknown): Rules {
   check(value && typeof value === 'object', 'Missing settings')
-  const v = { mixed: true, ...value } as Rules
+  const { mixed, finalStack, unoGrace, chatBubbles } = defaults
+  const v = { mixed, finalStack, unoGrace, chatBubbles, ...value } as Rules
   const r = { ...defaults }
   for (const key of Object.keys(r) as (keyof Rules)[]) {
     check(typeof v[key] === typeof r[key], 'Invalid room settings')
@@ -146,6 +154,7 @@ export function createMatch(rules: Rules): Match {
     debt: 0,
     drawing: false,
     winner: '',
+    finishers: [],
     revision: 0,
     turnBegan: 0,
     turnNumber: 0,
@@ -211,6 +220,10 @@ export const dealStep = 190
 export const dealSettle = 80
 export const preparationMs = 10000
 export const penaltySeconds = 30
+export const unoGraceMs = 3000
+function catchAt(m: Match) {
+  return m.uno && m.rules.unoGrace ? m.turnBegan + unoGraceMs : 0
+}
 function deadline(m: Match, now: number) {
   const seconds = m.rules.time || (m.debt ? penaltySeconds : 0)
   m.deadline = seconds ? now + seconds * 1000 : 0
@@ -241,6 +254,7 @@ function finish(m: Match, p: Seat, now: number) {
   for (const seat of m.seats) seat.ready = false
   m.phase = 'over'
   m.winner = p.id
+  m.finishers = []
   m.uno = ''
   m.debt = 0
   m.drawing = false
@@ -343,7 +357,7 @@ function power(m: Match, p: Seat, a: Action) {
   if (m.uno === p.id && p.hand.length !== 1) m.uno = ''
 }
 // This race belongs to the last play, independent of whose turn it is now.
-function resolveUno(m: Match, p: Seat, a: Action) {
+function resolveUno(m: Match, p: Seat, a: Action, now: number) {
   const target = m.seats.find((s) => s.id === m.uno)
   check(m.phase === 'playing' && target && target.hand.length === 1, 'UNO is no longer open')
   if (a.type === 'callUno') {
@@ -351,6 +365,7 @@ function resolveUno(m: Match, p: Seat, a: Action) {
     m.event = p.name + ' called UNO!'
   } else {
     check(target !== p && m.rules.penalty > 0, 'You cannot report this player')
+    check(now >= catchAt(m), 'Give the player time to call UNO.')
     const count = draw(m, target, m.rules.penalty)
     m.event = p.name + ' caught ' + target.name + ' · ' + count + ' drawn'
   }
@@ -429,7 +444,7 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
   }
   if (['add', 'remove', 'next', 'replace', 'reset', 'lock', 'prepare'].includes(a.type))
     return power(m, p, a)
-  if (a.type === 'callUno' || a.type === 'catchUno') return resolveUno(m, p, a)
+  if (a.type === 'callUno' || a.type === 'catchUno') return resolveUno(m, p, a, now)
   check(m.phase === 'playing' && m.turn === id, 'Wait for your turn')
   if (a.type === 'bonus') {
     check(!m.debt && p.tokens > 0 && m.rules.bonus, 'No bonus available')
@@ -455,7 +470,11 @@ export function act(m: Match, id: string, a: Action, now = Date.now()) {
   m.discard.push(c)
   m.passes = 0
   m.event = p.name + ' played ' + c.face.replaceAll('_', ' ') + (earned ? ' · +1 token' : '')
-  if (!p.hand.length) return finish(m, p, now)
+  if (!p.hand.length) {
+    if (!penalty(c) || !m.rules.stack || !m.rules.finalStack) return finish(m, p, now)
+    m.finishers.push(p.id)
+    m.event = p.name + ' is out of cards · Resolve the stack'
+  }
   m.uno = p.hand.length === 1 ? p.id : ''
   if (m.uno) m.event = p.name + ' has one card left'
   if (c.face === 'reverse') m.direction *= -1
@@ -481,6 +500,13 @@ function drawOne(m: Match, p: Seat, now: number) {
   endDrawTurn(m, now)
 }
 function endDrawTurn(m: Match, now: number) {
+  // Multiple players can go out in one chain. A returned stack can put cards
+  // back in a finisher's hand, so check them in play order only after payment.
+  for (const id of m.finishers) {
+    const player = m.seats.find((s) => s.id === id)
+    if (player && !player.hand.length) return finish(m, player, now)
+  }
+  m.finishers = []
   if (
     m.passes >= m.seats.length &&
     !m.pile.length &&
@@ -504,6 +530,16 @@ export function timeout(m: Match, now: number) {
     const seat = current(m)
     if (!m.debt && !seat.online && m.rules.auto && (!m.deadline || now < m.deadline))
       return drawOne(m, seat, now)
+    // A final penalty cannot be deferred past the end of the round.
+    if (m.finishers.length) {
+      const count = draw(m, seat, m.debt)
+      m.event = seat.name + ' timed out · ' + count + ' drawn'
+      m.debt = 0
+      m.drawing = false
+      m.uno = ''
+      m.revision++
+      return endDrawTurn(m, now)
+    }
     // Expiry forfeits this turn. Unpaid cards follow the seat and can no longer be stacked.
     m.uno = ''
     seat.owed = m.debt
@@ -531,6 +567,7 @@ export function view(m: Match, id: string, open = false) {
     host: m.host,
     turn: m.turn,
     uno: m.uno,
+    catchAt: catchAt(m),
     round: m.round,
     winner: m.winner,
     deadline: due(m),
@@ -538,6 +575,7 @@ export function view(m: Match, id: string, open = false) {
     color: m.color,
     direction: m.direction,
     debt: m.debt,
+    finalStack: m.finishers.length > 0,
     drawing: m.drawing,
     depth: Math.min(2, Math.max(0, m.discard.length - 1)),
     top: top(m),

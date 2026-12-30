@@ -1,14 +1,65 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MessageCircle, Send, X } from 'lucide-react'
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, MessageCircle, Send, X } from 'lucide-react'
 import { Avatar } from './art'
 import { chatHistoryLimit, chatLimit, type ChatMessage } from './chat'
 import './room-chat.css'
 
 type Props = { me: string; connection?: WebSocket; myTurn: boolean }
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const replies = [
+  'GG!',
+  'Nice play!',
+  'You’re cooked!',
+  'I’ve got a +2!',
+  'Make it +4!',
+  'Ouch!',
+  'UNO reverse!',
+  'Who invited the deck?',
+  'I’m collecting cards.',
+  'Trust me, I’m bluffing.',
+]
+
+export const BubbleContext = createContext<ReadonlyMap<string, ChatMessage> | undefined>(undefined)
+
+export function PlayerAvatar({ player }: { player: { id: string; avatar: number } }) {
+  const message = useContext(BubbleContext)?.get(player.id)
+  const bubble = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = bubble.current
+    if (!el) return
+    const anchor = el.parentElement!
+    const position = () => {
+      const rect = anchor.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const width = el.offsetWidth
+      const left = Math.max(6, Math.min(x - width / 2, innerWidth - width - 6))
+      el.style.setProperty('--tail', x - left + 'px')
+      el.classList.toggle('below', rect.top < el.offsetHeight + 14)
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(el)
+    window.addEventListener('resize', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+    }
+  }, [message])
+  return (
+    <div className="playerAvatar">
+      <Avatar index={player.avatar} />
+      {message && (
+        <div className="chatCloud" key={message.id} ref={bubble} role="status">
+          <p dir="auto">{message.text}</p>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export const RoomChat = memo(function RoomChat({ me, connection, myTurn }: Props) {
   const [open, setOpen] = useState(false)
+  const [more, setMore] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [read, setRead] = useState<number>()
   const [draft, setDraft] = useState('')
@@ -85,9 +136,15 @@ export const RoomChat = memo(function RoomChat({ me, connection, myTurn }: Props
   function send(text: string) {
     if (!enabled || !text.trim() || connection.readyState !== WebSocket.OPEN) return
     setSending(true)
+    setMore(false)
     setError('')
     connection.send(JSON.stringify({ type: 'chat', text: text.trim() }))
   }
+  const quickReply = (text: string) => (
+    <button type="button" key={text} disabled={!enabled} onClick={() => send(text)}>
+      {text}
+    </button>
+  )
 
   return (
     <>
@@ -107,7 +164,10 @@ export const RoomChat = memo(function RoomChat({ me, connection, myTurn }: Props
         className="panel roomChat"
         aria-label="Room chat"
         popover="auto"
-        onToggle={(event) => setOpen(event.newState === 'open')}
+        onToggle={(event) => {
+          setOpen(event.newState === 'open')
+          setMore(false)
+        }}
       >
         <div className="row chatHeading">
           <h2>Room chat</h2>
@@ -158,11 +218,18 @@ export const RoomChat = memo(function RoomChat({ me, connection, myTurn }: Props
           }}
         >
           <div className="chatQuick">
-            {['Nice play!', 'Ouch!', 'GG!'].map((text) => (
-              <button type="button" key={text} disabled={!enabled} onClick={() => send(text)}>
-                {text}
-              </button>
-            ))}
+            {replies.slice(0, 3).map(quickReply)}
+            <button
+              type="button"
+              className="showReplies"
+              aria-label="More quick replies"
+              title="More quick replies"
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              <ChevronDown size={18} />
+            </button>
+            {more && replies.slice(3).map(quickReply)}
           </div>
           {error && (
             <p className="chatError" role="alert">

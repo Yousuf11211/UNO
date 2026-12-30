@@ -25,7 +25,8 @@ import { Wordmark, Avatar, Hero, names, preload } from './art'
 import { defaults, type Action, type View, type PublicRules as Rules } from './game'
 import { Table } from './table'
 import { Lobby, Powers, RuleForm, Guide, Toggle } from './room'
-import { RoomChat } from './room-chat'
+import { BubbleContext, RoomChat } from './room-chat'
+import type { ChatMessage } from './chat'
 
 type Dialog =
   'join' | 'create' | 'rules' | 'settings' | 'guide' | 'leave' | 'pin' | 'powers' | 'avatars' | ''
@@ -120,6 +121,7 @@ function App() {
   const [code, setCode] = useState(active)
   const [input, setInput] = useState(invite)
   const [game, setGame] = useState<View>()
+  const [bubbles, setBubbles] = useState(new Map<string, ChatMessage>())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [online, setOnline] = useState(navigator.onLine)
@@ -207,6 +209,8 @@ function App() {
       retries = 0,
       timeout = 0,
       heartbeat = 0
+    const bubbleTimers = new Map<string, number>()
+    setBubbles(new Map())
     sending.current = null
     taps.current = []
     preload()
@@ -244,7 +248,29 @@ function App() {
         ws.onmessage = ({ data }) => {
           last = Date.now()
           if (stop || data === 'pong') return
-          const { state, error, now } = JSON.parse(data) as { state: View; error?: string; now: number }
+          const { state, error, now, chat } = JSON.parse(data) as {
+            state: View
+            error?: string
+            now: number
+            chat?: ChatMessage
+          }
+          if (chat) {
+            const { sender } = chat
+            clearTimeout(bubbleTimers.get(sender))
+            setBubbles((old) => new Map(old).set(sender, chat))
+            bubbleTimers.set(
+              sender,
+              window.setTimeout(() => {
+                bubbleTimers.delete(sender)
+                setBubbles((old) => {
+                  const next = new Map(old)
+                  next.delete(sender)
+                  return next
+                })
+              }, 4500),
+            )
+            return
+          }
           // Chat frames have their own listener and never acknowledge a game action.
           if (!state && !error) return
           if (error || state.revision !== sending.current) sending.current = null
@@ -301,6 +327,7 @@ function App() {
     void connect()
     return () => {
       stop = true
+      bubbleTimers.forEach((timer) => clearTimeout(timer))
       clearTimeout(timeout)
       clearInterval(heartbeat)
       socket.current?.close()
@@ -545,19 +572,21 @@ function App() {
           </main>
         ) : (
           <main className="center">
-            {game.phase === 'lobby' ? (
-              <Lobby game={game} code={code} send={send} configure={() => dialog('rules')} />
-            ) : (
-              <Table
-                key={game.round}
-                game={game}
-                send={send}
-                clock={clock}
-                connected={connected}
-                reduce={reduce}
-                blocked={!!modal && modal !== 'powers'}
-              />
-            )}
+            <BubbleContext.Provider value={game.rules.chatBubbles ? bubbles : undefined}>
+              {game.phase === 'lobby' ? (
+                <Lobby game={game} code={code} send={send} configure={() => dialog('rules')} />
+              ) : (
+                <Table
+                  key={game.round}
+                  game={game}
+                  send={send}
+                  clock={clock}
+                  connected={connected}
+                  reduce={reduce}
+                  blocked={!!modal && modal !== 'powers'}
+                />
+              )}
+            </BubbleContext.Provider>
           </main>
         )}
         {!modal && (err || (code && !connected && game)) && (

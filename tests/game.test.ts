@@ -46,9 +46,9 @@ function ids(m: Match) {
     .sort()
 }
 // Verify the exact multiset across every transfer, including recycled cards.
-function step(m: Match, a: Action, id = m.turn) {
+function step(m: Match, a: Action, id = m.turn, now?: number) {
   const before = ids(m)
-  act(m, id, a)
+  act(m, id, a, now)
   expect(ids(m)).toEqual(before)
   expect(new Set(ids(m)).size).toBe(before.length)
 }
@@ -100,7 +100,7 @@ describe('exhaustion', () => {
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, { type: 'catchUno' }, 'b')
+    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 3000)
     expect(m.seats[0].hand).toHaveLength(2)
     expect(m.debt).toBe(2)
     expect(m.seats[1].hand).toHaveLength(1)
@@ -228,7 +228,7 @@ describe('rules and privacy', () => {
   })
   it('stacks both draw types and resolves the debt in full', () => {
     const m = setup(makeDeck())
-    m.rules.stack = true
+    m.rules.mixed = true
     const x = card('draw_2'),
       y = card('wild_draw_4', 'black')
     m.seats[0].hand.push(x)
@@ -350,7 +350,7 @@ describe('manual drawing and turns', () => {
     ['wild_draw_4', 'draw_2', 6],
   ] as const)('stacks %s and %s and locks on the first draw', (x, y, total) => {
     const m = setup(makeDeck())
-    m.rules.stack = true
+    m.rules.mixed = true
     const a = card(x),
       b = card(y, 'blue'),
       spare = card('wild_draw_4', 'black')
@@ -460,7 +460,7 @@ describe('manual drawing and turns', () => {
     step(m, { type: 'play', card: skip.id })
     expect(m.turn).toBe('b')
   })
-  it.each(['skip', 'reverse', 'wild_draw_4', 'draw_2', '4'])('wins immediately on final %s', (face) => {
+  it.each(['skip', 'reverse', 'wild', '4'])('wins immediately on final %s', (face) => {
     const m = setup(makeDeck())
     const c = card(face)
     m.seats[0].hand = [c]
@@ -477,7 +477,7 @@ describe('manual drawing and turns', () => {
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, { type: 'catchUno' }, 'b')
+    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 3000)
     expect(m.seats[0].hand).toHaveLength(4)
   })
 })
@@ -531,7 +531,7 @@ describe('UNO call and catch', () => {
     m.seats.push(seat('c'))
     const end = m.deadline
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, report, 'c')
+    step(m, report, 'c', m.turnBegan + 3000)
     expect(m.seats[0].hand).toHaveLength(3)
     expect(m.turn).toBe('b')
     expect(m.deadline).toBe(end)
@@ -567,4 +567,104 @@ describe('UNO call and catch', () => {
     expect(m.uno).toBe('')
     expect(() => act(m, 'b', report)).toThrow()
   })
+})
+
+describe('last-card stacking', () => {
+  function finalPlay(face = 'draw_2', rules = {}) {
+    const m = setup(makeDeck())
+    Object.assign(m.rules, rules)
+    m.seats[0].hand = [card(face)]
+    m.seats[1].hand = [card(face, 'blue'), card(), card()]
+    step(m, { type: 'play', card: m.seats[0].hand[0].id, color: 'green' })
+    return m
+  }
+  it.each([
+    ['draw_2', 4],
+    ['wild_draw_4', 8],
+  ] as const)('returns a final %s to the empty hand and continues after %i draws', (face, total) => {
+    const m = finalPlay(face)
+    const reply = m.seats[1].hand[0]
+    m.seats[1].hand.push(card(face === 'draw_2' ? 'wild_draw_4' : 'draw_2'))
+    expect(view(m, 'b').legal).toEqual([reply.id])
+    expect(m.winner).toBe('')
+    expect(m.seats[0].hand).toHaveLength(0)
+    step(m, { type: 'play', card: reply.id, color: 'blue' })
+    expect(m.turn).toBe('a')
+    expect(m.debt).toBe(total)
+    for (let i = 0; i < total; i++) step(m, draw)
+    expect(m.seats[0].hand).toHaveLength(total)
+    expect(m.phase).toBe('playing')
+    expect(m.turn).toBe('b')
+    expect(m.finishers).toEqual([])
+  })
+  it('waits for full payment even when the next player declines to stack', () => {
+    const m = finalPlay()
+    step(m, draw)
+    expect(m.phase).toBe('playing')
+    expect(view(m, 'b').legal).toEqual([])
+    step(m, draw)
+    expect(m.winner).toBe('a')
+    expect(m.seats[1].hand).toHaveLength(5)
+  })
+  it('lets the second finisher win when the first takes the stack', () => {
+    const m = finalPlay()
+    m.seats[1].hand.length = 1
+    step(m, { type: 'play', card: m.seats[1].hand[0].id })
+    expect(m.finishers).toEqual(['a', 'b'])
+    step(m, draw)
+    timeout(m, m.deadline)
+    expect(m.seats[0].hand).toHaveLength(4)
+    expect(m.winner).toBe('b')
+  })
+  it('resolves multiple empty hands in play order and caps a short deck', () => {
+    const m = finalPlay()
+    m.seats[1].hand.length = 1
+    m.seats.push({ ...seat('c'), hand: [card()] })
+    m.pile = [card()]
+    step(m, { type: 'play', card: m.seats[1].hand[0].id })
+    expect(m.turn).toBe('c')
+    for (let i = 0; i < 3; i++) step(m, draw)
+    expect(m.seats[2].hand).toHaveLength(4)
+    expect(m.winner).toBe('a')
+  })
+  it('lets a timed out empty hand rejoin the game after paying the returned stack', () => {
+    const m = finalPlay()
+    step(m, { type: 'play', card: m.seats[1].hand[0].id })
+    timeout(m, m.deadline)
+    expect(m.seats[0].hand).toHaveLength(4)
+    expect(m.turn).toBe('b')
+    expect(m.phase).toBe('playing')
+    expect(m.debt).toBe(0)
+  })
+  it.each(['finalStack', 'stack'])('ends immediately if %s is off', (key) => {
+    const m = finalPlay('wild_draw_4', { [key]: false })
+    expect(m.phase).toBe('over')
+    expect(m.winner).toBe('a')
+  })
+})
+
+it('rejects repeated early reports without changing the UNO opportunity', () => {
+  const m = setup(makeDeck())
+  const play = card('7')
+  m.seats[0].hand[0] = play
+  step(m, { type: 'play', card: play.id }, 'a', 100)
+  const before = structuredClone(m)
+  expect(view(m, 'b').catchAt).toBe(3100)
+  for (const now of [100, 110, 200, 3099]) {
+    expect(() => act(m, 'b', { type: 'catchUno' }, now)).toThrow(/time to call/)
+    expect(m).toEqual(before)
+  }
+  step(m, { type: 'callUno' }, 'a', 3099)
+  expect(() => act(m, 'b', { type: 'catchUno' }, 3100)).toThrow()
+  expect(m.seats[0].hand).toHaveLength(1)
+})
+
+it('allows immediate catches when the room turns off UNO protection', () => {
+  const m = setup(makeDeck())
+  m.rules.unoGrace = false
+  const play = card()
+  m.seats[0].hand[0] = play
+  step(m, { type: 'play', card: play.id }, 'a', 100)
+  step(m, { type: 'catchUno' }, 'b', 100)
+  expect(m.seats[0].hand).toHaveLength(3)
 })

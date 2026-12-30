@@ -137,6 +137,10 @@ export class Room extends DurableObject<Env> {
     d.m.endedAt ??= 0
     d.m.recycled ??= 0
     d.m.rules.mixed ??= true
+    d.m.rules.finalStack ??= false
+    d.m.rules.unoGrace ??= true
+    d.m.rules.chatBubbles ??= true
+    d.m.finishers ??= []
     d.m.drawing ??= false
     if (d.m.debt && !d.m.deadline && d.m.phase === 'playing')
       d.m.deadline = d.m.turnBegan + penaltySeconds * 1000

@@ -13,7 +13,8 @@ import {
   X,
   Layers,
 } from 'lucide-react'
-import { Avatar, Face, cardBack } from './art'
+import { Face, cardBack } from './art'
+import { PlayerAvatar } from './room-chat'
 import { colors, wild, penaltySeconds, type Card, type View, type Action } from './game'
 import { Hand, type Order } from './hand'
 import { useTableView } from './presentation'
@@ -65,6 +66,48 @@ export function Countdown({
   )
 }
 type Player = View['seats'][number]
+function UnoActions({
+  g,
+  clock,
+  enabled,
+  send,
+}: {
+  g: View
+  clock: number
+  enabled: boolean
+  send: (a: Action) => void
+}) {
+  const [now, setNow] = useState(Date.now)
+  const mine = g.uno === g.me
+  const delay = g.uno && !mine && g.rules.penalty ? g.catchAt : 0
+  useEffect(() => {
+    if (!delay) return
+    let timer = 0
+    function tick() {
+      const current = Date.now()
+      setNow(current)
+      const remaining = delay - current - clock
+      if (remaining > 0) timer = window.setTimeout(tick, Math.min(remaining, 200))
+    }
+    tick()
+    return () => clearTimeout(timer)
+  }, [delay, clock])
+  const wait = delay ? Math.max(0, Math.ceil((delay - now - clock) / 1000)) : 0
+  return (
+    <div className="unoActions" role="group" aria-label="UNO calls">
+      <button disabled={!enabled || !mine} onClick={() => send({ type: 'callUno' })}>
+        Call UNO
+      </button>
+      <button
+        aria-label="Forgot to say UNO"
+        disabled={!enabled || mine || !g.rules.penalty || wait > 0}
+        onClick={() => send({ type: 'catchUno' })}
+      >
+        {wait ? 'Catch in ' + wait + 's' : 'Forgot to say UNO'}
+      </button>
+    </div>
+  )
+}
 function Seat({ p, g, clock, local = false }: { p: Player; g: View; clock: number; local?: boolean }) {
   const order =
     ((g.seats.indexOf(p) - g.seats.findIndex((s) => s.id === g.me) + g.seats.length) % g.seats.length) -
@@ -86,7 +129,7 @@ function Seat({ p, g, clock, local = false }: { p: Player; g: View; clock: numbe
     >
       <div className="identity">
         <div className="portraitFrame">
-          <Avatar index={p.avatar} />
+          <PlayerAvatar player={p} />
           <i aria-label={p.online ? 'Online' : 'Offline'} />
         </div>
         <div className="who">
@@ -199,7 +242,7 @@ function Victory({ g, send, reduce }: { g: View; send: (a: Action) => void; redu
             .sort((a, b) => Number(b.id === g.winner) - Number(a.id === g.winner) || a.count - b.count)
             .map((p) => (
               <div key={p.id}>
-                <Avatar index={p.avatar} />
+                <PlayerAvatar player={p} />
                 <b>{p.name}</b>
                 {p.id === g.winner ? <Trophy size={16} /> : p.ready ? <Check size={16} /> : null}
                 <span>{p.count} left</span>
@@ -266,6 +309,8 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
     { reverse: 'Reverse', skip: 'Skip!', draw_2: '+2', wild_draw_4: '+4' } as Record<string, string>
   )[g.top.face]
   const direction = g.direction === 1 ? 'Clockwise' : 'Counterclockwise'
+  const drawHint = g.legal.length ? 'Stack or tap DRAW' : 'Tap once per card'
+  const finalHint = g.legal.length ? 'Stack or draw to finish' : 'Final stack · Tap DRAW'
   return (
     <section
       ref={table}
@@ -371,26 +416,16 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
               : prep
                 ? 'Cards reveal together'
                 : mine && g.debt
-                  ? g.legal.length
-                    ? 'Stack or tap DRAW'
-                    : 'Tap once per card'
+                  ? g.finalStack
+                    ? finalHint
+                    : drawHint
                   : g.event}
           </p>
         </div>
       </div>
       <div className="handBar">
         <Seat p={me} local g={g} clock={clock} />
-        <div className="unoActions" role="group" aria-label="UNO calls">
-          <button disabled={!unoOpen || g.uno !== g.me} onClick={() => send({ type: 'callUno' })}>
-            Call UNO
-          </button>
-          <button
-            disabled={!unoOpen || g.uno === g.me || !g.rules.penalty}
-            onClick={() => send({ type: 'catchUno' })}
-          >
-            Forgot to say UNO
-          </button>
-        </div>
+        <UnoActions g={g} clock={clock} enabled={unoOpen} send={send} />
         <div className="tools">
           {g.rules.bonus > 0 && !prep && (
             <button

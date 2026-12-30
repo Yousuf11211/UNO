@@ -20,7 +20,7 @@ const send = (p: Page, action: Action) =>
     )
   }, action)
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
-async function room(browser: Browser, count: number, time: number) {
+async function room(browser: Browser, count: number, time: number, mixed = false) {
   const pages = await Promise.all(
     Array.from({ length: count }, async (_, i) => {
       const p = await browser.newPage(
@@ -64,7 +64,7 @@ async function room(browser: Browser, count: number, time: number) {
         })
         return r.json()
       },
-      { i, code, rules: { ...defaults, time, max: count, stack: true } },
+      { i, code, rules: { ...defaults, time, max: count, mixed } },
     )
     await p.goto('/?room=' + result.code)
     await expect(p.locator('.lobby')).toBeVisible()
@@ -381,7 +381,7 @@ test('round-robin arrivals, reconnect, fixed discard and individual stacked draw
   browser,
 }) => {
   test.setTimeout(90000)
-  const pages = await room(browser, 2, 0)
+  const pages = await room(browser, 2, 0, true)
   const [p, q] = pages
   try {
     await tapFive(p)
@@ -694,6 +694,13 @@ test('UNO buttons are adjacent and only a successful opponent catch draws cards'
     await idle()
     await button(q, 'Draw card').click()
     await playWild()
+    await expect(call(p)).toBeEnabled()
+    await expect(report(q)).toBeDisabled()
+    await expect(report(q)).toContainText('Catch in')
+    const protectedState = await get(q)
+    await send(q, { type: 'catchUno' })
+    await q.waitForFunction(() => !!window.rejection)
+    expect((await get(q)).revision).toBe(protectedState.revision)
     await open()
     await p.reload()
     await open()
