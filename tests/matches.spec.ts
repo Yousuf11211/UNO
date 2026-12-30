@@ -724,3 +724,44 @@ test('UNO buttons are adjacent and only a successful opponent catch draws cards'
     await Promise.all(pages.map((page) => page.close()))
   }
 })
+
+test('room chat uses the sender’s seat and limits spam independently of game actions', async ({
+  browser,
+}) => {
+  const pages = await room(browser, 3, 0)
+  const [host, guest, other] = pages
+  try {
+    await Promise.all(
+      pages.map(async (page) => {
+        await button(page, 'Room chat').click()
+        await expect(button(page, 'GG!')).toBeEnabled()
+      }),
+    )
+    const raw = (text: string) =>
+      host.evaluate((text) => {
+        window.wire.send(JSON.stringify({ type: 'chat', text, name: 'Impostor', sender: 'fake' }))
+      }, text)
+    await raw('x'.repeat(201))
+    await expect(host.getByRole('alert')).toContainText('200 characters')
+    await raw('Hello')
+    for (const page of [guest, other]) {
+      await expect(page.getByRole('log')).toContainText('Sunny')
+      await expect(page.getByRole('log').locator('p')).toHaveText(['Hello'])
+    }
+    for (let i = 0; i < 5; i++) await raw('Test ' + i)
+    await expect(host.getByRole('alert')).toContainText('Slow down')
+    await button(guest, 'GG!').click()
+    await expect(other.getByRole('log').locator('p')).toHaveText([
+      'Hello',
+      'Test 0',
+      'Test 1',
+      'Test 2',
+      'Test 3',
+      'GG!',
+    ])
+    await button(host, 'Close chat').click()
+    await expect(button(host, 'Start Game')).toBeEnabled()
+  } finally {
+    await Promise.all(pages.map((page) => page.close()))
+  }
+})

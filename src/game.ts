@@ -33,6 +33,7 @@ export const defaults: Rules = {
 }
 export type Seat = {
   id: string
+  chatAfter?: number
   name: string
   avatar: number
   ready: boolean

@@ -25,6 +25,7 @@ import { Wordmark, Avatar, Hero, names, preload } from './art'
 import { defaults, type Action, type View, type PublicRules as Rules } from './game'
 import { Table } from './table'
 import { Lobby, Powers, RuleForm, Guide, Toggle } from './room'
+import { RoomChat } from './room-chat'
 
 type Dialog =
   'join' | 'create' | 'rules' | 'settings' | 'guide' | 'leave' | 'pin' | 'powers' | 'avatars' | ''
@@ -122,7 +123,8 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [online, setOnline] = useState(navigator.onLine)
-  const [connected, setConnected] = useState(false)
+  const [connection, setConnection] = useState<WebSocket>()
+  const connected = !!connection
   const [reconnecting, setReconnecting] = useState(false)
   const [clock, setClock] = useState(0)
   const [publicRooms, setPublic] = useState<
@@ -165,7 +167,7 @@ function App() {
     if ((game?.phase === 'lobby' || game?.phase === 'over') && connected) send({ type: 'leave' })
     setCode('')
     setGame(undefined)
-    setConnected(false)
+    setConnection(undefined)
     show('')
     setErr('')
     setInput('')
@@ -210,6 +212,7 @@ function App() {
     preload()
     const end = (msg: string) => {
       setCode('')
+      setConnection(undefined)
       setGame(undefined)
       show('')
       setErr(msg)
@@ -242,6 +245,8 @@ function App() {
           last = Date.now()
           if (stop || data === 'pong') return
           const { state, error, now } = JSON.parse(data) as { state: View; error?: string; now: number }
+          // Chat frames have their own listener and never acknowledge a game action.
+          if (!state && !error) return
           if (error || state.revision !== sending.current) sending.current = null
           if (error) {
             wantsPanel.current = false
@@ -250,7 +255,7 @@ function App() {
           }
           retries = 0
           setReconnecting(false)
-          setConnected(true)
+          setConnection(ws)
           setOnline(true)
           setClock(now - Date.now())
           setGame(state)
@@ -273,7 +278,7 @@ function App() {
           clearInterval(heartbeat)
           if (stop) return
           sending.current = null
-          setConnected(false)
+          setConnection(undefined)
           show('')
           wantsPanel.current = false
           setGame((g) => (g ? { ...g, panel: undefined } : g))
@@ -425,6 +430,14 @@ function App() {
             </div>
           )}
           <nav>
+            {game && (
+              <RoomChat
+                key={game.me}
+                me={game.me}
+                connection={connection}
+                myTurn={game.phase === 'playing' && game.turn === game.me}
+              />
+            )}
             {game && (
               <button
                 className="control"

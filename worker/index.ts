@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { chatHistoryLimit, chatLimit, type ChatMessage } from '../src/chat'
 import {
   act,
   check,
@@ -23,7 +24,14 @@ interface Env {
 }
 type Listing = { code: string; name: string; count: number; max: number; expires: number }
 type Data = { m: Match; code: string; keys: Record<string, string>; expires: number; listed: boolean }
-type Session = { id: string; ip: string; open: boolean; window: number; messages: number }
+type Session = {
+  id: string
+  ip: string
+  open: boolean
+  window: number
+  messages: number
+  chat?: boolean
+}
 const ttl = 6 * 3600_000
 const error = (message: string, status = 400) => Response.json({ error: message }, { status })
 const reason = (e: unknown) => (e instanceof Error ? e.message : 'Invalid request')
@@ -108,6 +116,9 @@ export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY, data TEXT)')
+    ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY, sender TEXT, name TEXT, avatar INTEGER, text TEXT, sent INTEGER)',
+    )
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
   read() {
@@ -182,6 +193,50 @@ export class Room extends DurableObject<Env> {
         ws.send(JSON.stringify({ state: view(d.m, s.id, s.open), now: Date.now() }))
     }
   }
+  chat(ws: WebSocket, s: Session, d: Data, action: { type: string; text?: unknown }) {
+    const seat = d.m.seats.find((p) => p.id === s.id)
+    check(seat?.online, 'Seat disconnected')
+    const sql = this.ctx.storage.sql
+    // Only clients that requested history understand standalone chat frames.
+    if (action.type === 'chatHistory') {
+      s.chat = true
+      ws.serializeAttachment(s)
+      const history = sql
+        .exec<ChatMessage>('SELECT * FROM chat WHERE id > ? ORDER BY id', seat.chatAfter ?? 0)
+        .toArray()
+      ws.send(JSON.stringify({ history }))
+      return
+    }
+    check(s.chat, 'Reconnect to chat')
+    const text = typeof action.text === 'string' ? action.text.trim() : ''
+    check(text && text.length <= chatLimit, 'Send between 1 and ' + chatLimit + ' characters.')
+    const now = Date.now()
+    const recent = sql
+      .exec<{ n: number }>(
+        'SELECT count(*) AS n FROM chat WHERE sender = ? AND sent > ?',
+        s.id,
+        now - 10000,
+      )
+      .one()
+    check(recent.n < 5, 'Slow down a little. Try again in a few seconds.')
+    const chat = sql
+      .exec<ChatMessage>(
+        'INSERT INTO chat (sender, name, avatar, text, sent) VALUES (?, ?, ?, ?, ?) RETURNING *',
+        seat.id,
+        seat.name,
+        seat.avatar,
+        text,
+        now,
+      )
+      .one()
+    sql.exec('DELETE FROM chat WHERE id <= ?', chat.id - chatHistoryLimit)
+    this.save(d, true, true)
+    const frame = JSON.stringify({ chat })
+    for (const peer of this.ctx.getWebSockets()) {
+      const session = peer.deserializeAttachment() as Session
+      if (session.chat && d.keys[session.id] && peer.readyState === 1) peer.send(frame)
+    }
+  }
   enabled() {
     return this.env.PRIVATE_CONTROLS !== 'off' && /^\d{6}$/.test(this.env.CHEAT_PIN ?? '')
   }
@@ -237,6 +292,9 @@ export class Room extends DurableObject<Env> {
         const id = crypto.randomUUID()
         seat = {
           id,
+          chatAfter: this.ctx.storage.sql
+            .exec<{ id: number }>('SELECT coalesce(max(id), 0) AS id FROM chat')
+            .one().id,
           name: name.trim(),
           avatar,
           online: false,
@@ -290,6 +348,14 @@ export class Room extends DurableObject<Env> {
       check(a && typeof a.type === 'string', 'Invalid action')
       let d = this.read()
       check(d && d.keys[s.id] && ws.readyState === 1 && d.expires > Date.now(), 'Room or seat expired')
+      if (a.type === 'chatHistory' || a.type === 'chat') {
+        try {
+          this.chat(ws, s, d, a)
+        } catch (e) {
+          ws.send(JSON.stringify({ chatError: reason(e) }))
+        }
+        return
+      }
       if (a.type === 'unlock') {
         check(d.m.rules.private && d.m.rules.powers && d.m.phase !== 'dealing', 'Access denied')
         const msg = await this.env.HUB.getByName('pin:' + s.ip).verify(a.pin ?? '')
@@ -381,6 +447,7 @@ export class Room extends DurableObject<Env> {
     if (d.expires <= now) {
       for (const ws of this.ctx.getWebSockets()) ws.close(4004, 'Room expired')
       this.ctx.storage.sql.exec('UPDATE room SET data=NULL')
+      this.ctx.storage.sql.exec('DELETE FROM chat')
       if (d.listed)
         await directory(this.env).update({ code: d.code, name: '', count: 0, max: 0, expires: 0 }, false)
       return

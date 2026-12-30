@@ -287,3 +287,62 @@ test('production shell, cache policies, invitation route and room options', asyn
   expect(seat.sameSite).toBe('Strict')
   expect(seat.path).toBe('/api/room/' + link.slice(-6))
 })
+
+test('room chat keeps history by seat and leaves turns and cards alone', async ({
+  page: host,
+  browser,
+}) => {
+  const guest = await browser.newPage({
+    viewport: { width: 360, height: 740 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const states = observe(host)
+  const log = (p: Page) => p.getByRole('log', { name: 'Messages' })
+  const input = (p: Page) => p.getByRole('textbox', { name: 'Chat message' })
+  try {
+    const invite = await create(host, false)
+    await click(host, 'Room chat')
+    await input(host).fill('Before River joined')
+    await input(host).press('Enter')
+    await expect(log(host)).toContainText('Before River joined')
+    await join(guest, invite)
+    await button(guest, 'Room chat').tap()
+    await expect(button(guest, 'GG!')).toBeEnabled()
+    await expect(log(guest)).not.toContainText('Before River joined')
+    await input(guest).fill('   ')
+    await expect(button(guest, 'Send message')).toBeDisabled()
+    await input(guest).fill('  <b>Ready?</b> 🎲  ')
+    await button(guest, 'Send message').tap()
+    await expect(log(host)).toContainText('River')
+    await expect(log(host).locator('p').last()).toHaveText('<b>Ready?</b> 🎲')
+    await guest.reload()
+    await click(guest, 'Room chat')
+    await expect(log(guest).locator('p')).toHaveText(['<b>Ready?</b> 🎲'])
+    await click(guest, 'Close chat')
+    await click(host, 'Nice play!')
+    await expect(button(guest, 'Room chat')).toHaveText('1')
+    await click(host, 'Close chat')
+    await click(guest, 'Ready up')
+    await click(host, 'Start Game')
+    await reveal(host)
+    const before = states.at(-1)!
+    await click(guest, 'Room chat')
+    await expect(button(guest, 'Room chat')).toHaveText('')
+    await expect(log(guest)).toContainText('Nice play!')
+    await click(guest, 'GG!')
+    await expect(button(host, 'Room chat')).toHaveText('1')
+    await click(host, 'Room chat')
+    await expect(log(host)).toContainText('GG!')
+    await expect(host.getByText('Your turn', { exact: true })).toBeVisible()
+    expect(states.at(-1)).toEqual(before)
+    await host.keyboard.press('Escape')
+    await click(host, 'Draw card')
+    await expect(guest.getByText('Your turn', { exact: true })).toBeVisible()
+    await expect(host.locator('.handCard')).toHaveCount(before.hand.length + 1)
+    expect(states.at(-1)!.hand).toHaveLength(before.hand.length + 1)
+    expect(states.at(-1)!.revision).toBe(before.revision + 1)
+  } finally {
+    await guest.close()
+  }
+})
