@@ -340,8 +340,8 @@ export function Table({ game, send, clock, connected, reduce, blocked }: TablePr
               aria-label={g.debt ? 'DRAW ' + g.debt : 'Draw card'}
               onClick={() => send({ type: 'draw' })}
             >
-              <img key={g.recycled} draggable={false} className="face" alt="" src={cardBack} />
-              <span key={g.debt} className={g.debt ? 'debt' : ''}>
+              <img key={'deck-' + g.recycled} draggable={false} className="face" alt="" src={cardBack} />
+              <span key={'debt-' + g.debt} className={g.debt ? 'debt' : ''}>
                 {g.debt ? 'DRAW ' + g.debt : g.count ? 'Draw (' + g.count + ')' : 'Pass'}
               </span>
             </button>

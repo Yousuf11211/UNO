@@ -196,6 +196,10 @@ test('server recycles, preserves active discard and passes on real empty draws',
   await expect(host.locator('.piles span').first()).toContainText('Draw (1)')
   await expect(host.locator('.underCard')).toHaveCount(0)
   expect(hosts.at(-1)!.recycled).toBe(1)
+  for (const player of [host, guest]) {
+    await expect(player.locator('.drawStack img')).toHaveCount(1)
+    await expect(player.locator('.drawStack span')).toHaveCount(1)
+  }
   expect(await guest.locator('.discard').boundingBox()).toEqual(anchor)
   await expect(guest.locator('.discard .topCard img')).toHaveAttribute('alt', 'black wild')
   await draw(host)

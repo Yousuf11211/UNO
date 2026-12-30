@@ -332,7 +332,10 @@ export class Room extends DurableObject<Env> {
       }
       if (a.type === 'settings') a.rules = this.roomSettings(a.rules, m.rules)
       if (['play', 'draw', 'bonus', 'prepare', 'callUno', 'catchUno'].includes(a.type)) {
-        check(a.round === m.round && a.revision === m.revision, 'The table has changed. Try again.')
+        check(
+          a.round === m.round && a.revision === m.revision,
+          'The game updated before this action arrived. Check the current turn and try again.',
+        )
       }
       if (a.type === 'leave' && (m.phase === 'lobby' || m.phase === 'over')) {
         m.seats = m.seats.filter((p) => p.id !== s.id)
