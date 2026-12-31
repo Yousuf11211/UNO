@@ -220,7 +220,7 @@ export const dealStep = 190
 export const dealSettle = 80
 export const preparationMs = 10000
 export const penaltySeconds = 30
-export const unoGraceMs = 3000
+export const unoGraceMs = 1000
 function catchAt(m: Match) {
   return m.uno && m.rules.unoGrace ? m.turnBegan + unoGraceMs : 0
 }

@@ -15,7 +15,18 @@ import {
 } from 'lucide-react'
 import { Face, label } from './art'
 import { PlayerAvatar } from './room-chat'
-import { colors, wild, type Card, type PublicRules as Rules, type View, type Action } from './game'
+import {
+  colors,
+  wild,
+  unoGraceMs,
+  type Card,
+  type PublicRules as Rules,
+  type View,
+  type Action,
+} from './game'
+
+const graceSeconds = unoGraceMs / 1000
+const graceDuration = graceSeconds + (graceSeconds === 1 ? ' second' : ' seconds')
 
 export function Toggle({
   value,
@@ -114,7 +125,7 @@ export function RuleForm({
           {toggle('stack', 'Stack draw penalties')}
           {rules.stack && toggle('mixed', 'Mix +2 and +4 when stacking')}
           {rules.stack && toggle('finalStack', 'Allow stacking on a final +2 or +4')}
-          {!!rules.penalty && toggle('unoGrace', 'Give players 3 seconds to call UNO')}
+          {!!rules.penalty && toggle('unoGrace', 'Give players ' + graceDuration + ' to call UNO')}
           {toggle('chatBubbles', 'Show chat bubbles above avatars')}
           {toggle('auto', 'Auto-draw ordinary cards when offline')}
           {toggle('expanded', 'Expanded deck · all 75 designs')}
@@ -161,9 +172,9 @@ export function Guide() {
         30-second limit. Offline auto-draw applies only to ordinary turns.
       </p>
       <p>
-        <b>Call UNO</b> when you have one card left. By default, you get three seconds before anyone can
-        tap <b>Forgot to say UNO</b>. You can still call after that until someone catches you. A catch
-        costs two cards by default. The next play, draw or timeout closes the chance.
+        <b>Call UNO</b> when you have one card left. By default, you get {graceDuration} before anyone
+        can tap <b>Forgot to say UNO</b>. You can still call after that until someone catches you. A
+        catch costs two cards by default. The next play, draw or timeout closes the chance.
       </p>
       <p>
         <b>Match Tokens.</b> Match both color and number to earn a token. Hold up to two. Spend one to
@@ -242,7 +253,7 @@ export function Lobby({
           r.time ? r.time + ' sec' : 'No timer',
           r.stack ? (r.mixed ? 'Mixed stacking' : 'Same-symbol stacking') : 'No stacking',
           ...(r.stack && r.finalStack ? ['Final-card stacking'] : []),
-          ...(r.penalty && r.unoGrace ? ['3 sec UNO protection'] : []),
+          ...(r.penalty && r.unoGrace ? [graceSeconds + ' sec UNO protection'] : []),
           r.expanded ? 'Expanded' : 'Classic',
           r.auto ? 'Auto-draw' : 'Standard timer',
           r.penalty ? 'Missed call +' + r.penalty : 'No penalty',

@@ -100,7 +100,7 @@ describe('exhaustion', () => {
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 3000)
+    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 1000)
     expect(m.seats[0].hand).toHaveLength(2)
     expect(m.debt).toBe(2)
     expect(m.seats[1].hand).toHaveLength(1)
@@ -477,7 +477,7 @@ describe('manual drawing and turns', () => {
     m.seats[0].hand[0] = c
     step(m, { type: 'play', card: c.id })
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 3000)
+    step(m, { type: 'catchUno' }, 'b', m.turnBegan + 1000)
     expect(m.seats[0].hand).toHaveLength(4)
   })
 })
@@ -531,7 +531,7 @@ describe('UNO call and catch', () => {
     m.seats.push(seat('c'))
     const end = m.deadline
     expect(m.seats[0].hand).toHaveLength(1)
-    step(m, report, 'c', m.turnBegan + 3000)
+    step(m, report, 'c', m.turnBegan + 1000)
     expect(m.seats[0].hand).toHaveLength(3)
     expect(m.turn).toBe('b')
     expect(m.deadline).toBe(end)
@@ -649,13 +649,13 @@ it('rejects repeated early reports without changing the UNO opportunity', () => 
   m.seats[0].hand[0] = play
   step(m, { type: 'play', card: play.id }, 'a', 100)
   const before = structuredClone(m)
-  expect(view(m, 'b').catchAt).toBe(3100)
-  for (const now of [100, 110, 200, 3099]) {
+  expect(view(m, 'b').catchAt).toBe(1100)
+  for (const now of [100, 110, 200, 1099]) {
     expect(() => act(m, 'b', { type: 'catchUno' }, now)).toThrow(/time to call/)
     expect(m).toEqual(before)
   }
-  step(m, { type: 'callUno' }, 'a', 3099)
-  expect(() => act(m, 'b', { type: 'catchUno' }, 3100)).toThrow()
+  step(m, { type: 'callUno' }, 'a', 1099)
+  expect(() => act(m, 'b', { type: 'catchUno' }, 1100)).toThrow()
   expect(m.seats[0].hand).toHaveLength(1)
 })
 

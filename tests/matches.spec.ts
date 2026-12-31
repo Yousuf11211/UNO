@@ -696,7 +696,7 @@ test('UNO buttons are adjacent and only a successful opponent catch draws cards'
     await playWild()
     await expect(call(p)).toBeEnabled()
     await expect(report(q)).toBeDisabled()
-    await expect(report(q)).toContainText('Catch in')
+    await expect(report(q)).toHaveText('Catch in 1s')
     const protectedState = await get(q)
     await send(q, { type: 'catchUno' })
     await q.waitForFunction(() => !!window.rejection)
